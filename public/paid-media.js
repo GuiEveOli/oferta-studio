@@ -447,7 +447,7 @@ window.PaidMedia = (() => {
       <label class="field pm2-inspector-format"><span>Formato selecionado</span><select data-pm-active-format>${Object.entries(C.formats).map(([id,c]) => `<option value="${id}" ${id === f ? "selected" : ""}>${h(c.name)}</option>`).join("")}</select></label>
       ${n ? `<section class="pm2-selection"><b>${h(n.label)}</b>${n.type === "text" ? `<label class="field"><span>Texto neste formato</span><textarea data-pm-node="text">${h(n.text)}</textarea></label><div class="field-row">${dataField("Fonte (px)",n.fontSize,'data-pm-node="fontSize" min="5"')}${dataField("Cor",n.fill,'data-pm-node="fill"',"color")}</div>${dataField("Altura de linha",n.lineHeight || 1,'data-pm-node="lineHeight" step="0.05" min="0.5" max="3"')}` : ""}<div class="field-row">${dataField("X",Math.round(n.x),'data-pm-node="x"')}${dataField("Y",Math.round(n.y),'data-pm-node="y"')}</div><div class="field-row">${dataField("Largura",Math.round(n.width),'data-pm-node="width" min="5"')}${dataField("Altura",Math.round(n.height),'data-pm-node="height" min="5"')}</div>${dataField("Rotação",Math.round(n.rotation || 0),'data-pm-node="rotation"')}<button type="button" class="btn small" data-pm="slot" data-index="${n.slot}">${ico("pencil")}Editar produto ${n.slot+1}</button><p class="hint">Posição e estilo mudam somente em ${h(C.formats[f].name)}.</p></section>` : `<div class="pm2-empty-selection">${ico("mouse-pointer-2")}Clique em uma imagem ou texto para ajustar.<br>Os outros formatos mantêm suas posições.</div>`}
       <details><summary>Composição do conjunto</summary><div><label class="field"><span>Quantidade de produtos</span><select data-pm-count>${[1,2,3,4,5,6].map(v => `<option ${v === p.count ? "selected" : ""}>${v}</option>`).join("")}</select></label>${layoutControls()}<button class="btn small" data-pm="reset-format">Restaurar posições</button></div></details>
-      <details><summary>Fundo e painel</summary><div>${dataField("Cor do fundo",b.background,'data-pm-bg="background"',"color")}${dataField("Cor do painel",b.panel,'data-pm-bg="panel"',"color")}<label class="toggle-row">Mostrar painel<input type="checkbox" data-pm-bg="panelVisible" ${b.panelVisible !== false ? "checked" : ""}></label><label class="btn small">${ico("image-plus")}Imagem de fundo<input data-pm-file="background" type="file" accept="image/*" hidden></label>${b.image ? '<button class="btn small" data-pm="remove-bg">Remover imagem</button>' : ""}<button class="btn small" data-pm="background-quick">Configurar os três fundos</button><button class="btn small" data-pm="background-all">Aplicar este fundo aos três</button></div></details>
+      <details><summary>Fundo e painel</summary><div>${dataField("Cor do fundo",b.background,'data-pm-bg="background"',"color")}${dataField("Cor do painel",b.panel,'data-pm-bg="panel"',"color")}<label class="toggle-row">Mostrar painel<input type="checkbox" data-pm-bg="panelVisible" ${b.panelVisible !== false ? "checked" : ""}></label><label class="btn small">${ico("image-plus")}Imagem de fundo<input data-pm-file="background" type="file" accept="image/*" hidden></label>${b.image ? '<button class="btn small" data-pm="remove-bg">Remover imagem</button>' : ""}<button class="btn small" data-pm="library-background">Escolher da biblioteca</button><button class="btn small" data-pm="background-quick">Configurar os três fundos</button><button class="btn small" data-pm="background-all">Aplicar este fundo aos três</button></div></details>
       <details><summary>Camadas (${b.nodes.length})</summary><div class="pm2-layers">${b.nodes.map(x => `<button class="${n === x ? "active" : ""}" data-pm="node" data-id="${x.id}">${ico(x.type === "image" ? "image" : "type")}${h(x.label)}</button>`).join("")}</div></details>`;
   }
 
@@ -574,7 +574,7 @@ window.PaidMedia = (() => {
       )
         .map(([f, c]) => {
           const b = d.boards[f];
-          return `<section class="pm-bg-card"><h3>${c.name}<small>${c.width} × ${c.height} px</small></h3><div class="pm-bg-stage" style="aspect-ratio:${c.width}/${c.height}"><div id="pm-bg-canvas-${f}"></div></div>${dataField("Cor do fundo · " + c.name, b.background, `data-pm-draft-bg="background" data-format="${f}"`, "color")}<label class="btn small">${ico("image-plus")}${b.image ? "Trocar imagem" : "Selecionar imagem"}<input type="file" data-pm-draft-file data-format="${f}" aria-label="Imagem de fundo · ${c.name}" accept="image/*" hidden></label>${b.image ? `<button class="btn small" data-pm="background-remove-draft" data-format="${f}">Remover imagem · ${c.name}</button>` : ""}<label class="toggle-row">Mostrar painel · ${c.name}<input type="checkbox" data-pm-draft-bg="panelVisible" data-format="${f}" ${b.panelVisible !== false ? "checked" : ""}></label>${dataField("Cor do painel · " + c.name, b.panel, `data-pm-draft-bg="panel" data-format="${f}"`, "color")}<p class="hint">${b.image ? "A imagem preenche o fundo. Remova para mostrar a cor." : "A cor preenche toda a prancheta."}</p></section>`;
+          return `<section class="pm-bg-card"><h3>${c.name}<small>${c.width} × ${c.height} px</small></h3><div class="pm-bg-stage" style="aspect-ratio:${c.width}/${c.height}"><div id="pm-bg-canvas-${f}"></div></div>${dataField("Cor do fundo · " + c.name, b.background, `data-pm-draft-bg="background" data-format="${f}"`, "color")}<label class="btn small">${ico("image-plus")}${b.image ? "Trocar imagem" : "Selecionar imagem"}<input type="file" data-pm-draft-file data-format="${f}" aria-label="Imagem de fundo · ${c.name}" accept="image/*" hidden></label><button class="btn small" data-pm="library-background" data-format="${f}">Escolher da biblioteca</button>${b.image ? `<button class="btn small" data-pm="background-remove-draft" data-format="${f}">Remover imagem · ${c.name}</button>` : ""}<label class="toggle-row">Mostrar painel · ${c.name}<input type="checkbox" data-pm-draft-bg="panelVisible" data-format="${f}" ${b.panelVisible !== false ? "checked" : ""}></label>${dataField("Cor do painel · " + c.name, b.panel, `data-pm-draft-bg="panel" data-format="${f}"`, "color")}<p class="hint">${b.image ? "A imagem preenche o fundo. Remova para mostrar a cor." : "A cor preenche toda a prancheta."}</p></section>`;
         })
         .join(
           "",
@@ -1366,6 +1366,20 @@ window.PaidMedia = (() => {
       case "export-selected":
         await exportImages($("#pm-export-scope").value === "all",el.dataset.destination);
         break;
+      case "library-background": {
+        const draft = P.backgroundDraft, format = el.dataset.format || f;
+        const ref = await StudioBackgrounds.open({brand:S.brand, workspace:"paid", format, pack:p.id}, true);
+        if (!ref || pack() !== p || draft !== P.backgroundDraft) break;
+        if (draft) {
+          draft.boards[format].image = ref;
+          renderBackgrounds();
+        } else {
+          record();
+          p.boards[format].image = ref;
+          render();
+        }
+        break;
+      }
       case "background-quick":
         openBackgrounds();
         break;
@@ -1672,6 +1686,7 @@ window.PaidMedia = (() => {
     }
   });
   window.addEventListener("beforeunload", (e) => {
+    if (window.StudioAccount?.leaving) return;
     if (P.packs.some((p) => filled(p))) {
       e.preventDefault();
       e.returnValue = "";

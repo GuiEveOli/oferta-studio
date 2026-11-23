@@ -35,7 +35,7 @@ const boardFormat = (b) =>
   bannerPresets(b?.brand || S.brand).formats[b?.format || "vertical"] ||
   FORMATS.vertical;
 const S = {
-  brand: "superkoch",
+  brand: window.StudioAccount?.member?.brands[0] || "superkoch",
   workspace: "site",
   format: "vertical",
   view: "import",
@@ -118,6 +118,7 @@ function brandSwitcher(cls = "") {
   return `<div class="brand-switcher ${cls}"><span class="brand-switch-label">Bandeira</span><div class="brand-switch" role="radiogroup" aria-label="Bandeira">${Object.entries(
     window.OFFER_BRANDS,
   )
+    .filter(([id]) => !window.StudioAccount || StudioAccount.member.brands.includes(id))
     .map(
       ([id, b]) =>
         `<button role="radio" aria-checked="${S.brand === id}" data-action="switch-brand" data-brand="${id}" ${Object.values(S.sourceLoading).some(Boolean) || S.exporting ? "disabled" : ""}>${h(b.label)}</button>`,
@@ -161,6 +162,7 @@ const brandSessionDefaults = Object.fromEntries(
   ),
   brandSessions = new Map();
 function switchBrand(id) {
+  if (window.StudioAccount && !StudioAccount.member.brands.includes(id)) return toast("Esta bandeira não está disponível para sua conta.");
   if (!window.OFFER_BRANDS[id] || S.brand === id) return;
   if (S.exporting || Object.values(S.sourceLoading).some(Boolean))
     return toast("Aguarde a operação atual antes de trocar de bandeira.");
@@ -227,6 +229,7 @@ function shell(content) {
       <span>Fila de download</span>
     </button>
 
+    <button class="nav-item" data-action="library-manage">${ico("images")}<span>Biblioteca de fundos</span></button>
     <button class="nav-item" data-action="help">
       ${ico("circle-help")}
       <span>Como funciona</span>
@@ -236,12 +239,7 @@ function shell(content) {
 
   <div class="sidebar-spacer"></div>
 
-  <div class="session-note">
-    ${ico("sparkles")}
-    <b>Seu fluxo, mais leve.</b>
-    Uma planilha. Vários produtos.<br />
-    Cada oferta no seu lugar.
-  </div>
+  <button class="nav-item" data-action="account-logout">${ico("log-out")}<span>Sair da conta</span></button>
 </aside>
 
 <main class="shell-main">
@@ -1841,7 +1839,7 @@ function fitImage(img, w, h) {
 function loadImage(src) {
   if (!src) return Promise.reject(new Error("Imagem não informada"));
   if (S.imageCache.has(src)) return S.imageCache.get(src);
-  const promise = new Promise((resolve, reject) => {
+  const promise = window.StudioBackgrounds?.isReference(src) ? StudioBackgrounds.image(src) : new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     const t = setTimeout(
@@ -3522,7 +3520,7 @@ function renderImagePicker() {
                 `<button class="${m.tab === v ? "active" : ""}" data-action="picker-tab" data-tab="${v}">${l}</button>`,
             )
             .join("")}</div>`
-    }${m.tab === "products" ? `<label class="search">${ico("search")}<input id="picker-query" placeholder="Buscar produto por nome ou SKU" value="${h(m.query)}" aria-label="Buscar imagem de produto"></label><div class="picker-results" id="picker-results"></div>` : m.tab === "upload" ? `<div class="upload-image-zone">${ico("image-up")}<p>Envie uma imagem do seu computador.<br>PNG, JPG, WEBP, GIF, AVIF ou SVG · até 15 MB</p><button class="btn" data-action="upload-image">${ico("folder-open")}Escolher imagem</button></div>` : `<div class="url-entry"><label class="field"><span>Link direto da imagem</span><input type="url" id="image-url" placeholder="https://exemplo.com/produto.png"></label><button class="btn primary" data-action="use-image-url">${ico("link")}Usar esta imagem</button><p class="hint">Use uma URL pública que abra diretamente uma imagem.</p><div id="url-error" class="error"></div></div>`}</div><footer class="modal-footer"><small>${replace ? "Somente este criativo será atualizado." : "As outras imagens do criativo são mantidas."}</small><button class="btn small" data-action="close-modal">Cancelar</button></footer>`,
+    }${m.mode === "background" ? `<button class="btn" data-action="library-pick-site">${ico("images")}Escolher da biblioteca</button>` : ""}${m.tab === "products" ? `<label class="search">${ico("search")}<input id="picker-query" placeholder="Buscar produto por nome ou SKU" value="${h(m.query)}" aria-label="Buscar imagem de produto"></label><div class="picker-results" id="picker-results"></div>` : m.tab === "upload" ? `<div class="upload-image-zone">${ico("image-up")}<p>Envie uma imagem do seu computador.<br>PNG, JPG, WEBP, GIF, AVIF ou SVG · até 15 MB</p><button class="btn" data-action="upload-image">${ico("folder-open")}Escolher imagem</button></div>` : `<div class="url-entry"><label class="field"><span>Link direto da imagem</span><input type="url" id="image-url" placeholder="https://exemplo.com/produto.png"></label><button class="btn primary" data-action="use-image-url">${ico("link")}Usar esta imagem</button><p class="hint">Use uma URL pública que abra diretamente uma imagem.</p><div id="url-error" class="error"></div></div>`}</div><footer class="modal-footer"><small>${replace ? "Somente este criativo será atualizado." : "As outras imagens do criativo são mantidas."}</small><button class="btn small" data-action="close-modal">Cancelar</button></footer>`,
     true,
   );
   if (m.tab === "products") updatePickerResults();
@@ -5031,6 +5029,24 @@ async function action(el, event) {
       renderProperties();
       break;
     }
+    case "library-manage":
+      await StudioBackgrounds.open({brand:S.brand, workspace:S.workspace});
+      break;
+    case "account-logout":
+      if (S.boards.length || [...brandSessions.values()].some(session => session.boards.length) ||
+          window.PaidMedia?.state.packs.some(pack => pack.slots.some(Boolean)) || downloadQueue.size) {
+        openConfirm("Sair da conta?", "Os criativos, as planilhas e a fila desta sessão serão descartados. Exporte o que deseja guardar antes de sair.", () => StudioAccount.logout());
+      } else {
+        await StudioAccount.logout();
+      }
+      break;
+    case "library-pick-site": {
+      const target = current(), modal = S.modal;
+      if (!target || modal?.mode !== "background") break;
+      const ref = await StudioBackgrounds.open({brand:S.brand, workspace:"site", format:target.format},true);
+      if (ref && current() === target && S.modal === modal) await applyImage(ref);
+      break;
+    }
     case "background-image":
       openImagePicker(null, "background");
       break;
@@ -5572,6 +5588,7 @@ window.addEventListener("resize", () => {
   }
 });
 window.addEventListener("beforeunload", (e) => {
+  if (window.StudioAccount?.leaving) return;
   if (
     S.boards.length ||
     [...brandSessions.values()].some((session) => session.boards.length)
