@@ -42,8 +42,6 @@ const S = {
   report: null,
   catalogSource: null,
   priceSource: null,
-  preloadedCatalog: null,
-  preloadedPrices: null,
   sourceLoading: { catalog: false, prices: false },
   sourceErrors: { catalog: "", prices: "" },
   sourcesDirty: true,
@@ -276,7 +274,6 @@ function stepper() {
 function sourceCard(kind) {
   const catalog = kind === "catalog",
     source = catalog ? S.catalogSource : S.priceSource,
-    preloaded = catalog ? S.preloadedCatalog : S.preloadedPrices,
     loading = S.sourceLoading[kind],
     error = S.sourceErrors[kind];
   const title = catalog ? "Informações dos produtos" : "Preços e mecânicas";
@@ -295,7 +292,7 @@ function sourceCard(kind) {
         ["U", "Leve"],
         ["Z", "Capa"],
       ];
-  return `<section class="source-card"><div class="card-title"><span>${catalog ? "01" : "02"} · ${title}</span>${source ? ico("circle-check", "check-circle") : ico("file-spreadsheet")}</div><div class="source-dropzone ${loading ? "busy" : ""}" data-source="${kind}">${ico(catalog ? "package-search" : "badge-dollar-sign")}<strong>${source ? h(source.filename) : "Arraste a planilha aqui"}</strong><p>${source ? `${Number(source.rowCount).toLocaleString("pt-BR")} linhas · ${catalog ? source.skuCount + " SKUs disponíveis" : source.offers.length + " registros de preço"}` : "Excel ou CSV · até 25 MB"}</p><button class="btn small" data-action="upload-source" data-source="${kind}" ${loading ? "disabled" : ""}>${loading ? '<span class="spinner"></span>' : ico("folder-open")}${source ? "Trocar planilha" : "Selecionar " + (catalog ? "informações" : "preços")}</button></div><div class="source-mappings">${mapping.map(([col, label]) => `<span><b>${col}</b>${label}</span>`).join("")}</div>${preloaded ? `<button class="source-previous" data-action="use-source" data-source="${kind}" ${loading ? "disabled" : ""}>${ico("file-check-2")}${catalog ? "Usar informações anteriores" : "Usar preços enviados"}</button>` : ""}${source?.imageVariants ? `<p class="hint">${source.imageVariants} SKUs têm várias imagens: usamos a primeira, e as demais ficam disponíveis para troca.</p>` : ""}${source?.ambiguous?.length ? `<p class="source-error">${source.ambiguous.length} ${source.ambiguous.length === 1 ? "SKU tem nome conflitante" : "SKUs têm nomes conflitantes"} e precisam de correção.</p>` : ""}${error ? `<p class="source-error" role="alert">${h(error)}</p>` : ""}</section>`;
+  return `<section class="source-card"><div class="card-title"><span>${catalog ? "01" : "02"} · ${title}</span>${source ? ico("circle-check", "check-circle") : ico("file-spreadsheet")}</div><div class="source-dropzone ${loading ? "busy" : ""}" data-source="${kind}">${ico(catalog ? "package-search" : "badge-dollar-sign")}<strong>${source ? h(source.filename) : "Arraste a planilha aqui"}</strong><p>${source ? `${Number(source.rowCount).toLocaleString("pt-BR")} linhas · ${catalog ? source.skuCount + " SKUs disponíveis" : source.offers.length + " registros de preço"}` : "Excel ou CSV · até 25 MB"}</p><button class="btn small" data-action="upload-source" data-source="${kind}" ${loading ? "disabled" : ""}>${loading ? '<span class="spinner"></span>' : ico("folder-open")}${source ? "Trocar planilha" : "Selecionar " + (catalog ? "informações" : "preços")}</button></div><div class="source-mappings">${mapping.map(([col, label]) => `<span><b>${col}</b>${label}</span>`).join("")}</div>${source?.ambiguous?.length ? `<p class="source-error">${source.ambiguous.length} ${source.ambiguous.length === 1 ? "SKU tem nome conflitante" : "SKUs têm nomes conflitantes"} e precisam de correção.</p>` : ""}${error ? `<p class="source-error" role="alert">${h(error)}</p>` : ""}</section>`;
 }
 function importView() {
   const isReady = Boolean(S.catalogSource && S.priceSource);
@@ -4757,17 +4754,6 @@ async function action(el, event) {
           (el.dataset.source === "catalog" ? "catalog-file" : "prices-file"),
       ).click();
       break;
-    case "use-source": {
-      const kind = el.dataset.source;
-      const data = kind === "catalog" ? S.preloadedCatalog : S.preloadedPrices;
-      if (!data) return toast("O arquivo ainda não está disponível.");
-      if (kind === "catalog") S.catalogSource = data;
-      else S.priceSource = data;
-      S.sourceErrors[kind] = "";
-      S.sourcesDirty = true;
-      render();
-      break;
-    }
     case "use-report":
       useReport();
       break;
@@ -5595,19 +5581,11 @@ window.addEventListener("beforeunload", (e) => {
   }
 });
 render();
-Promise.allSettled([
-  fetch("/assets/image-map.json").then((r) => (r.ok ? r.json() : {})),
-  fetch("/assets/catalog.json").then((r) => {
-    if (!r.ok) throw new Error();
-    return r.json();
-  }),
-  fetch("/assets/prices.json").then((r) => {
-    if (!r.ok) throw new Error();
-    return r.json();
-  }),
-]).then((results) => {
-  if (results[0].status === "fulfilled") S.assetMap = results[0].value;
-  if (results[1].status === "fulfilled") S.preloadedCatalog = results[1].value;
-  if (results[2].status === "fulfilled") S.preloadedPrices = results[2].value;
-  if (S.view === "import") render();
-});
+fetch("/assets/image-map.json")
+  .then((response) => response.ok ? response.json() : {})
+  .then((data) => {
+    S.assetMap = data;
+  })
+  .catch(() => {
+    S.assetMap = {};
+  });

@@ -155,7 +155,7 @@ window.PaidMedia = (() => {
     toast(`Slot ${index + 1} atualizado nos três formatos.`);
   }
   function importContent() {
-    return `<div class="page-heading"><div><div class="eyebrow">MÍDIA PAGA · TRÊS FORMATOS VINCULADOS</div><h1>Mais produtos.<br>Uma campanha completa.</h1><p>Três conjuntos de 2, 3 e 2 produtos, em Feed, Stories e Horizontal.<br>Escolha cada produto uma vez. Exporte as nove imagens juntas.</p></div>${P.report ? '<button class="btn" data-pm="back-editor">Voltar ao editor</button>' : ""}</div><div class="sources-grid">${["catalog", "prices"].map((key, i) => `<section class="source-card"><div class="card-title">${i + 1} · ${key === "catalog" ? "Informações dos produtos" : "Preços e mecânicas"}</div><div class="source-dropzone"><strong>${h(P[key]?.filename || "Selecione uma planilha")}</strong><p>${key === "catalog" ? "H: SKU · I: Produto · T: Imagem" : "H: Tipo · I: SKU · K/N: Preço · T/U: Quantidades · Z: Capa"}</p><label class="btn small">${ico("upload")}Selecionar arquivo<input type="file" accept=".xlsx,.xls,.csv,.tsv" data-pm-file="${key}" hidden></label></div><button class="source-previous" data-pm="previous" data-kind="${key}">Usar ${key === "catalog" ? "informações anteriores" : "preços enviados"}</button>${(key === "catalog" ? S.catalogSource : S.priceSource) ? `<button class="source-previous" data-pm="site-source" data-kind="${key}">Usar planilha de Banners Site</button>` : ""}</section>`).join("")}</div><div class="import-next"><p>As planilhas e os ajustes deste workspace são independentes de Banners Site.</p><button class="btn primary" data-pm="combine" ${!P.catalog || !P.prices || P.busy ? "disabled" : ""}>${P.busy ? "Carregando…" : "Cruzar planilhas e montar conjuntos"}${ico("arrow-right")}</button></div>${P.report ? `<p>${P.report.products.length} ofertas disponíveis · ${P.report.issues.length} pendências excluídas.</p>` : ""}`;
+    return `<div class="page-heading"><div><div class="eyebrow">MÍDIA PAGA · TRÊS FORMATOS VINCULADOS</div><h1>Mais produtos.<br>Uma campanha completa.</h1><p>Três conjuntos de 2, 3 e 2 produtos, em Feed, Stories e Horizontal.<br>Escolha cada produto uma vez. Exporte as nove imagens juntas.</p></div>${P.report ? '<button class="btn" data-pm="back-editor">Voltar ao editor</button>' : ""}</div><div class="sources-grid">${["catalog", "prices"].map((key, i) => `<section class="source-card"><div class="card-title">${i + 1} · ${key === "catalog" ? "Informações dos produtos" : "Preços e mecânicas"}</div><div class="source-dropzone"><strong>${h(P[key]?.filename || "Selecione uma planilha")}</strong><p>${key === "catalog" ? "H: SKU · I: Produto · T: Imagem" : "H: Tipo · I: SKU · K/N: Preço · T/U: Quantidades · Z: Capa"}</p><label class="btn small">${ico("upload")}Selecionar arquivo<input type="file" accept=".xlsx,.xls,.csv,.tsv" data-pm-file="${key}" hidden></label></div>${(key === "catalog" ? S.catalogSource : S.priceSource) ? `<button class="source-previous" data-pm="site-source" data-kind="${key}">Usar planilha de Banners Site</button>` : ""}</section>`).join("")}</div><div class="import-next"><p>As planilhas e os ajustes deste workspace são independentes de Banners Site.</p><button class="btn primary" data-pm="combine" ${!P.catalog || !P.prices || P.busy ? "disabled" : ""}>${P.busy ? "Carregando…" : "Cruzar planilhas e montar conjuntos"}${ico("arrow-right")}</button></div>${P.report ? `<p>${P.report.products.length} ofertas disponíveis · ${P.report.issues.length} pendências excluídas.</p>` : ""}`;
   }
   function filled(p) {
     return p.slots.filter(Boolean).length;
@@ -1405,15 +1405,6 @@ window.PaidMedia = (() => {
         P.importing = true;
         render();
         break;
-      case "previous": {
-        const k = el.dataset.kind;
-        const data = k === "catalog" ? S.preloadedCatalog : S.preloadedPrices;
-        if (data) {
-          P[k] = data;
-          render();
-        } else toast("As fontes anteriores ainda estão carregando.");
-        break;
-      }
       case "site-source":
         P[el.dataset.kind] =
           el.dataset.kind === "catalog" ? S.catalogSource : S.priceSource;
