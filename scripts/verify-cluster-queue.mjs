@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { createRequire } from "node:module";
 
-const JSZip = createRequire(import.meta.url)("../public/vendor/jszip.min.js");
+
+// Load the same UMD bundle used in studio.html, in a browser-like global scope.
+const zipScope = vm.createContext({ Blob, Uint8Array, ArrayBuffer, setImmediate, setTimeout, clearTimeout });
+vm.runInContext(fs.readFileSync("public/vendor/jszip.min.js", "utf8"), zipScope);
+const JSZip = zipScope.JSZip;
 const context = vm.createContext({
   JSZip, structuredClone, window: { addEventListener() {} },
   document: { querySelector: () => null, addEventListener() {} },
