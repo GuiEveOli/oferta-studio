@@ -3825,9 +3825,8 @@ function queueSegment(value, fallback) {
 }
 
 function enqueueDownload(media, format, cluster, filename, data, id) {
-  const shortCluster = String(cluster ?? "")
-    .trim()
-    .replace(/^super\s+koch\s*[-–—]\s*/i, "");
+  const clusterName = String(cluster ?? "").trim();
+  const shortCluster = clusterName.replace(/^super\s+koch\s*[-–—]\s*/i, "");
 
   const folder = [
     media,
@@ -3837,7 +3836,7 @@ function enqueueDownload(media, format, cluster, filename, data, id) {
 
   const name = queueSegment(filename, "Arquivo");
   const basePath = `${folder}/${name}`;
-  const key = JSON.stringify([media, format, id ?? basePath]);
+  const key = JSON.stringify([media, format, clusterName, id ?? basePath]);
 
   const occupied = new Set(
     [...downloadQueue]
@@ -4710,14 +4709,15 @@ async function action(el, event) {
       const priceChanged = priceNode.value !== selectedOffer.price;
       const badgeChanged = currentOffer.showClub !== showClub;
 
-      if (!priceChanged && !badgeChanged) break;
+      const clusterChanged = b.product.cluster !== selectedOffer.cluster;
+      const kindChanged = b.product.offerKind !== selectedOffer.offerKind;
+      if (!clusterChanged && !kindChanged && !priceChanged && !badgeChanged) break;
 
       snapshot(b);
-
-      if (priceChanged) {
-        priceNode.value = selectedOffer.price;
-        updateBoardPrice(b, selectedOffer.price);
-      }
+      b.product.cluster = selectedOffer.cluster;
+      b.product.offerKind = selectedOffer.offerKind;
+      priceNode.value = selectedOffer.price;
+      updateBoardPrice(b, selectedOffer.price);
 
       if (badgeChanged) {
         currentOffer.showClub = showClub;
@@ -4725,6 +4725,7 @@ async function action(el, event) {
         clearModelSelection();
       }
 
+      synchronizeResponsiveBoard(b);
       b.preview = null;
       drawStage();
       renderBoardList();
