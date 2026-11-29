@@ -6,11 +6,27 @@
 <title>Oferta Studio — Diagramador de ofertas</title><link rel="icon" href="/assets/ui-superkoch.svg"><link rel="stylesheet" href="/studio.css">
 <link rel="stylesheet" href="/paid-media.css">
 <link rel="stylesheet" href="/brand-ui.css">
+<link rel="stylesheet" href="/studio-library.css">
 </head>
 <body>
+<main id="studio-login" class="studio-login">
+  <section class="studio-login-card" aria-labelledby="login-title">
+    <img src="/assets/ui-superkoch.svg" alt="" width="42" height="42">
+    <p class="studio-app-name">Oferta Studio</p>
+    <h1 id="login-title">Entrar no estúdio</h1>
+    <form id="studio-login-form" hidden>
+      <label id="login-email-field">E-mail<input id="login-email" name="email" type="email" autocomplete="username" required></label>
+      <label id="login-password-field">Senha<input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary" id="login-submit" type="submit">Entrar</button>
+    </form>
+    <p id="login-status" role="status" aria-live="polite">Verificando acesso…</p>
+    <button id="login-secondary" type="button" class="btn ghost" hidden></button>
+  </section>
+</main>
 <div id="app"></div><div id="modal-root"></div><div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="catalog-file" accept=".xlsx,.xls,.csv,.tsv" hidden>
 <input type="file" id="prices-file" accept=".xlsx,.xls,.csv,.tsv" hidden>
 <input type="file" id="image-file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml" hidden>
-<script src="/vendor/fabric.min.js"></script><script src="/vendor/xlsx.full.min.js"></script><script src="/vendor/jszip.min.js"></script><script src="/vendor/lucide.min.js"></script><script src="/offers-data.js"></script><script src="/presets.js"></script><script src="/dropdowns.js"></script><script src="/paid-media-layout.js"></script><script src="/paid-media-text.js"></script><script src="/studio.js"></script><script src="/paid-media.js"></script>
+<script src="/vendor/supabase-2.119.2.js"></script>
+<script src="/studio-auth.js"></script>
 </body></html>

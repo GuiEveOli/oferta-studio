@@ -1,3 +1,5 @@
+import { studioMembership } from "../../../lib/studio-access";
+
 function publicURL(value: string): URL {
   const u = new URL(value);
   const h = u.hostname.toLowerCase();
@@ -5,6 +7,11 @@ function publicURL(value: string): URL {
   return u;
 }
 export async function GET(request: Request) {
+  const token = request.headers.get("cookie")?.match(/(?:^|;\s*)studio_image_session=([^;]*)/)?.[1] ?? "";
+  const access = await studioMembership(token);
+  if (access.status !== 200)
+    return new Response("Acesso restrito à equipe.", {status: access.status, headers: {"Cache-Control":"no-store"}});
+
   try {
     let url = publicURL(new URL(request.url).searchParams.get('url') || '');
     let upstream: Response | undefined;
@@ -26,6 +33,6 @@ export async function GET(request: Request) {
     const chunks: Uint8Array[] = []; let length = 0;
     while (true) { const {done,value} = await reader.read(); if (done) break; length += value.byteLength; if (length>max) { await reader.cancel(); return new Response('Imagem maior que 15 MB.',{status:413}); } chunks.push(value); }
     const bytes = new Uint8Array(length); let offset = 0; for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; }
-    return new Response(bytes, {headers:{'Content-Type':type,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}});
+    return new Response(bytes, {headers:{'Content-Type':type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}});
   } catch (error) { console.error('Image proxy:', error); return new Response('Não foi possível acessar esta imagem. Confira a URL ou envie o arquivo.', {status:400}); }
 }
