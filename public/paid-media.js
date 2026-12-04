@@ -23,13 +23,22 @@ window.PaidMedia = (() => {
       ),
     };
   }
+  function createGroup(source) {
+    return {
+      packs: source ? structuredClone(source.packs) : C.packs.map(createPack),
+      active: 0, history: [], future: [],
+    };
+  }
   const P = {
     report: null,
     catalog: null,
     prices: null,
     title: "Campanha",
     importing: true,
-    active: 0,
+    groupIndex: 0,
+    groups: [createGroup()],
+    get packs() { return this.groups[this.groupIndex].packs; },
+    get active() { return this.groups[this.groupIndex].active; },
     focus: "feed",
     zoomFormat: null,
     layoutFormat: "feed",
@@ -44,11 +53,20 @@ window.PaidMedia = (() => {
     slot: 0,
     canvases: [],
     epoch: 0,
-    history: [],
-    future: [],
-    packs: C.packs.map(createPack),
   };
+  const group = () => P.groups[P.groupIndex];
   const pack = () => P.packs[P.active];
+  function selectGroup(index) {
+    if (!P.groups[index] || P.busy) return;
+    closeBackgrounds();
+    P.groupIndex = index;
+    P.selected = null;
+    rangeEditing = false;
+    render();
+  }
+  function hasGroupEdits() {
+    return P.groups.length > 1 || P.groups.some(g => g.history.length || g.packs.some(p => filled(p)));
+  }
   const dataField = (label, value, attr, type = "number") =>
     `<label class="field"><span>${label}</span><input type="${type}" value="${h(value)}" ${attr}></label>`;
   function dispose() {
@@ -56,16 +74,16 @@ window.PaidMedia = (() => {
     P.canvases.splice(0).forEach((c) => c.dispose());
   }
   function record() {
-    P.history.push(JSON.stringify(P.packs));
-    if (P.history.length > 60) P.history.shift();
-    P.future = [];
+    group().history.push(structuredClone(P.packs));
+    if (group().history.length > 60) group().history.shift();
+    group().future = [];
   }
   function undo(redo = false) {
-    const from = redo ? P.future : P.history,
-      to = redo ? P.history : P.future;
+    const from = redo ? group().future : group().history,
+      to = redo ? group().history : group().future;
     if (!from.length) return;
-    to.push(JSON.stringify(P.packs));
-    P.packs = JSON.parse(from.pop());
+    to.push(structuredClone(P.packs));
+    group().packs = from.pop();
     P.selected = null;
     render();
   }
@@ -155,7 +173,7 @@ window.PaidMedia = (() => {
     toast(`Slot ${index + 1} atualizado nos três formatos.`);
   }
   function importContent() {
-    return `<div class="page-heading"><div><div class="eyebrow">MÍDIA PAGA · TRÊS FORMATOS VINCULADOS</div><h1>Mais produtos.<br>Uma campanha completa.</h1><p>Três conjuntos de 2, 3 e 2 produtos, em Feed, Stories e Horizontal.<br>Escolha cada produto uma vez. Exporte as nove imagens juntas.</p></div>${P.report ? '<button class="btn" data-pm="back-editor">Voltar ao editor</button>' : ""}</div><div class="sources-grid">${["catalog", "prices"].map((key, i) => `<section class="source-card"><div class="card-title">${i + 1} · ${key === "catalog" ? "Informações dos produtos" : "Preços e mecânicas"}</div><div class="source-dropzone"><strong>${h(P[key]?.filename || "Selecione uma planilha")}</strong><p>${key === "catalog" ? "H: SKU · I: Produto · T: Imagem" : "H: Tipo · I: SKU · K/N: Preço · T/U: Quantidades · Z: Capa"}</p><label class="btn small">${ico("upload")}Selecionar arquivo<input type="file" accept=".xlsx,.xls,.csv,.tsv" data-pm-file="${key}" hidden></label></div>${(key === "catalog" ? S.catalogSource : S.priceSource) ? `<button class="source-previous" data-pm="site-source" data-kind="${key}">Usar planilha de Banners Site</button>` : ""}</section>`).join("")}</div><div class="import-next"><p>As planilhas e os ajustes deste workspace são independentes de Banners Site.</p><button class="btn primary" data-pm="combine" ${!P.catalog || !P.prices || P.busy ? "disabled" : ""}>${P.busy ? "Carregando…" : "Cruzar planilhas e montar conjuntos"}${ico("arrow-right")}</button></div>${P.report ? `<p>${P.report.products.length} ofertas disponíveis · ${P.report.issues.length} pendências excluídas.</p>` : ""}`;
+    return `<div class="page-heading"><div><div class="eyebrow">MÍDIA PAGA · TRÊS FORMATOS VINCULADOS</div><h1>Mais produtos.<br>Uma campanha completa.</h1><p>Três conjuntos de 2, 3 e 2 produtos, em Feed, Stories e Horizontal.<br>Cada grupo reúne os três conjuntos. Adicione mais grupos para criar outras versões.</p></div>${P.report ? '<button class="btn" data-pm="back-editor">Voltar ao editor</button>' : ""}</div><div class="sources-grid">${["catalog", "prices"].map((key, i) => `<section class="source-card"><div class="card-title">${i + 1} · ${key === "catalog" ? "Informações dos produtos" : "Preços e mecânicas"}</div><div class="source-dropzone"><strong>${h(P[key]?.filename || "Selecione uma planilha")}</strong><p>${key === "catalog" ? "H: SKU · I: Produto · T: Imagem" : "H: Tipo · I: SKU · K/N: Preço · T/U: Quantidades · Z: Capa"}</p><label class="btn small">${ico("upload")}Selecionar arquivo<input type="file" accept=".xlsx,.xls,.csv,.tsv" data-pm-file="${key}" hidden></label></div>${(key === "catalog" ? S.catalogSource : S.priceSource) ? `<button class="source-previous" data-pm="site-source" data-kind="${key}">Usar planilha de Banners Site</button>` : ""}</section>`).join("")}</div><div class="import-next"><p>As planilhas e os ajustes deste workspace são independentes de Banners Site.</p><button class="btn primary" data-pm="combine" ${!P.catalog || !P.prices || P.busy ? "disabled" : ""}>${P.busy ? "Carregando…" : "Cruzar planilhas e montar conjuntos"}${ico("arrow-right")}</button></div>${P.report ? `<p>${P.report.products.length} ofertas disponíveis · ${P.report.issues.length} pendências excluídas.</p>` : ""}`;
   }
   function filled(p) {
     return p.slots.filter(Boolean).length;
@@ -169,7 +187,7 @@ window.PaidMedia = (() => {
 
   function campaignThemeImage(theme, packId, format) {
     const filename =
-      theme.files?.[packId]?.[format] ?? THEME_BACKGROUND_FILES[format];
+      theme.files?.[packId]?.[format] ?? (theme.extension ? THEME_BACKGROUND_FILES[format].replace(/webp$/, theme.extension) : THEME_BACKGROUND_FILES[format]);
 
     return `${theme.folder}/${packId}/${filename}`;
   }
@@ -192,8 +210,8 @@ window.PaidMedia = (() => {
   ).join("");
 
   return `<label class="field">
-    <span>Temática da campanha</span>
-    <select data-pm-theme aria-label="Temática da campanha"
+    <span>Temática do grupo</span>
+    <select data-pm-theme aria-label="Temática do grupo"
       ${P.busy ? "disabled" : ""}>
       <option value="" disabled ${!activeId ? "selected" : ""}>
         Escolher temática
@@ -218,7 +236,7 @@ window.PaidMedia = (() => {
     }
 
     render();
-    toast(`Temática ${theme.label} aplicada a todos os conjuntos.`);
+    toast(`Temática ${theme.label} aplicada aos três conjuntos do Grupo ${P.groupIndex + 1}.`);
   }
 
   function ensureWorkspaceStyles() {
@@ -227,6 +245,8 @@ window.PaidMedia = (() => {
     style.id = "pm-workspace-v2-style";
     style.textContent = `
       .pm2-workspace{--pm-border:#e3e8ef;--pm-muted:#64748b;max-width:1800px;margin:auto;padding-bottom:24px}
+      .pm2-groupbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:0 0 16px}.pm2-groupbar .field{margin:0;min-width:160px}
+      .pm-artboard.pm-file-over,.pm-bg-stage.pm-file-over{outline:3px dashed var(--brand-primary,#123878);outline-offset:2px}
       .pm2-workspace button,.pm2-product-modal button{touch-action:manipulation}
       .pm2-topbar,.pm2-top-actions,.pm2-stagebar,.pm2-format-header,.pm2-inspector-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
       .pm2-topbar{margin:0 0 20px}.pm2-topbar h1{font-size:26px;margin:0 0 5px}.pm2-topbar p{margin:0;color:var(--pm-muted);font-size:12px}
@@ -297,7 +317,7 @@ window.PaidMedia = (() => {
           <button
             class="icon-btn"
             data-pm="undo"
-            ${P.history.length && !P.busy ? "" : "disabled"}
+            ${group().history.length && !P.busy ? "" : "disabled"}
             title="Desfazer"
             aria-label="Desfazer"
           >${ico("undo-2")}</button>
@@ -305,7 +325,7 @@ window.PaidMedia = (() => {
           <button
             class="icon-btn"
             data-pm="redo"
-            ${P.future.length && !P.busy ? "" : "disabled"}
+            ${group().future.length && !P.busy ? "" : "disabled"}
             title="Refazer"
             aria-label="Refazer"
           >${ico("redo-2")}</button>
@@ -324,8 +344,14 @@ window.PaidMedia = (() => {
         </div>
       </header>
 
+      <div class="pm2-groupbar">
+        <label class="field"><span>Grupo de criativos</span><select data-pm-group ${P.busy ? "disabled" : ""}>
+          ${P.groups.map((_, i) => `<option value="${i}" ${i === P.groupIndex ? "selected" : ""}>Grupo ${i + 1}</option>`).join("")}
+        </select></label>
+        <button type="button" class="btn small" data-pm="new-group" ${P.busy ? "disabled" : ""}>${ico("plus")}Adicionar grupo</button>
+      </div>
       <details class="pm2-campaign">
-        <summary>Campanha e temática</summary>
+        <summary>Nome da campanha e temática do Grupo ${P.groupIndex + 1}</summary>
         <div class="pm2-campaign-fields">
           ${dataField("Nome da campanha", P.title, "data-pm-title", "text")}
           ${campaignThemeSelect()}
@@ -428,7 +454,7 @@ window.PaidMedia = (() => {
               .join("")}
           </div>
 
-          <p class="pm2-stagehint">Arraste as imagens diretamente em qualquer formato. Dê dois cliques no produto para editar suas informações.</p>
+          <p class="pm2-stagehint">Arraste as imagens diretamente em qualquer formato. Solte um arquivo de imagem na prévia para trocar o fundo daquele formato.</p>
         </main>
 
         <aside class="pm-properties" id="pm-properties">${properties()}</aside>
@@ -574,7 +600,7 @@ window.PaidMedia = (() => {
       )
         .map(([f, c]) => {
           const b = d.boards[f];
-          return `<section class="pm-bg-card"><h3>${c.name}<small>${c.width} × ${c.height} px</small></h3><div class="pm-bg-stage" style="aspect-ratio:${c.width}/${c.height}"><div id="pm-bg-canvas-${f}"></div></div>${dataField("Cor do fundo · " + c.name, b.background, `data-pm-draft-bg="background" data-format="${f}"`, "color")}<label class="btn small">${ico("image-plus")}${b.image ? "Trocar imagem" : "Selecionar imagem"}<input type="file" data-pm-draft-file data-format="${f}" aria-label="Imagem de fundo · ${c.name}" accept="image/*" hidden></label>${b.image ? `<button class="btn small" data-pm="background-remove-draft" data-format="${f}">Remover imagem · ${c.name}</button>` : ""}<label class="toggle-row">Mostrar painel · ${c.name}<input type="checkbox" data-pm-draft-bg="panelVisible" data-format="${f}" ${b.panelVisible !== false ? "checked" : ""}></label>${dataField("Cor do painel · " + c.name, b.panel, `data-pm-draft-bg="panel" data-format="${f}"`, "color")}<p class="hint">${b.image ? "A imagem preenche o fundo. Remova para mostrar a cor." : "A cor preenche toda a prancheta."}</p></section>`;
+          return `<section class="pm-bg-card"><h3>${c.name}<small>${c.width} × ${c.height} px</small></h3><div class="pm-bg-stage" data-format="${f}" style="aspect-ratio:${c.width}/${c.height}"><div id="pm-bg-canvas-${f}"></div></div>${dataField("Cor do fundo · " + c.name, b.background, `data-pm-draft-bg="background" data-format="${f}"`, "color")}<label class="btn small">${ico("image-plus")}${b.image ? "Trocar imagem" : "Selecionar imagem"}<input type="file" data-pm-draft-file data-format="${f}" aria-label="Imagem de fundo · ${c.name}" accept="image/*" hidden></label>${b.image ? `<button class="btn small" data-pm="background-remove-draft" data-format="${f}">Remover imagem · ${c.name}</button>` : ""}<label class="toggle-row">Mostrar painel · ${c.name}<input type="checkbox" data-pm-draft-bg="panelVisible" data-format="${f}" ${b.panelVisible !== false ? "checked" : ""}></label>${dataField("Cor do painel · " + c.name, b.panel, `data-pm-draft-bg="panel" data-format="${f}"`, "color")}<p class="hint">${b.image ? "A imagem preenche o fundo. Remova para mostrar a cor." : "A cor preenche toda a prancheta."}</p></section>`;
         })
         .join(
           "",
@@ -606,25 +632,43 @@ window.PaidMedia = (() => {
       }
     }
   }
-  async function readBackgroundDraft(file, f) {
-    const d = P.backgroundDraft;
-    if (!d || !file) return;
+  const backgroundReads = new WeakMap();
+  async function setBackgroundFile(file, f, draft = null) {
+    const p = pack(), board = (draft || p).boards[f];
+    if (!board || !file || P.busy) return;
     if (!file.type.startsWith("image/") || file.size > 15 * 1024 * 1024)
-      return toast("Selecione uma imagem de até 15 MB.");
+      return toast("Escolha uma imagem de até 15 MB.");
+    const request = Symbol(), previous = board.image;
+    backgroundReads.set(board, request);
     try {
-      const data = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
+      const data = await readImageFile(file);
       await loadImage(data);
-      if (P.backgroundDraft !== d) return;
-      d.boards[f].image = data;
-      renderBackgrounds();
+      if (P.busy || S.workspace !== "paid" || P.importing || pack() !== p ||
+          board.image !== previous || backgroundReads.get(board) !== request || (draft && P.backgroundDraft !== draft)) return;
+      if (!draft) record();
+      board.image = data;
+      if (draft) renderBackgrounds();
+      else render();
     } catch {
       toast("Não foi possível carregar a imagem de fundo.");
     }
+  }
+
+  // Capture file drops before Fabric handles dragging objects inside a canvas.
+  for (const eventName of ["dragover", "dragleave", "drop"]) {
+    document.addEventListener(eventName, event => {
+      const target = event.target.closest?.(".pm-artboard[data-format], .pm-bg-stage[data-format]");
+      if (!target || S.workspace !== "paid" || !Array.from(event.dataTransfer?.types || []).includes("Files")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (eventName === "dragleave" && target.contains(event.relatedTarget)) return;
+      target.classList.toggle("pm-file-over", eventName === "dragover" && !P.busy);
+      if (eventName !== "drop" || P.busy) return;
+      const files = event.dataTransfer.files;
+      if (files.length !== 1) return toast("Solte uma imagem por formato.");
+      const draft = target.classList.contains("pm-bg-stage") ? P.backgroundDraft : null;
+      setBackgroundFile(files[0], target.dataset.format, draft);
+    }, true);
   }
   function applyBackgrounds() {
     const d = P.backgroundDraft;
@@ -942,7 +986,7 @@ window.PaidMedia = (() => {
     productPreviewCanvas?.dispose();
     productPreviewCanvas = null;
   }
-  function readProductImageFile(file) {
+  function readImageFile(file) {
     if (!file?.type.startsWith("image/") || file.size > 15 * 1024 * 1024)
       return Promise.reject(Error("Selecione uma imagem de até 15 MB."));
     return new Promise((resolve,reject) => {
@@ -1059,7 +1103,7 @@ window.PaidMedia = (() => {
       if (event.target === form.elements.image) {
         const token = ++fileToken;
         try {
-          const result = await readProductImageFile(form.elements.image.files[0]);
+          const result = await readImageFile(form.elements.image.files[0]);
           if (token !== fileToken || !form.isConnected) return;
           fileSource = result;
         } catch (e) { fileSource = ""; error.textContent = e.message; return; }
@@ -1111,19 +1155,7 @@ window.PaidMedia = (() => {
     if (file.size > (kind === "background" ? 15 : 25) * 1024 * 1024)
       return toast("Arquivo acima do limite.");
     try {
-      if (kind === "background") {
-        if (!file.type.startsWith("image/")) throw Error("Escolha uma imagem.");
-        const data = await new Promise((resolve, reject) => {
-          const r = new FileReader();
-          r.onload = () => resolve(r.result);
-          r.onerror = reject;
-          r.readAsDataURL(file);
-        });
-        record();
-        pack().boards[P.focus].image = data;
-        render();
-        return;
-      }
+      if (kind === "background") return setBackgroundFile(file, P.focus);
       if (!/\.(xlsx?|csv|tsv)$/i.test(file.name))
         throw Error("Escolha Excel ou CSV.");
       const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
@@ -1182,19 +1214,18 @@ window.PaidMedia = (() => {
       P.report = result;
       P.title = campaignTitle(result.priceFilename);
       P.importing = false;
-      P.packs = C.packs.map(createPack);
-      P.active = 0;
-      P.history = [];
-      P.future = [];
+      P.groups = [createGroup()];
+      P.groupIndex = 0;
+      P.selected = null;
       render();
       toast(
         `${result.products.length} ofertas disponíveis · ${result.issues.length} pendências excluídas.`,
       );
     };
-    if (P.report && P.packs.some((p) => filled(p)))
+    if (P.report && hasGroupEdits())
       openConfirm(
         "Substituir ofertas da Mídia Paga?",
-        "O novo cruzamento reinicia os conjuntos deste workspace. Banners Site será mantido.",
+        "O novo cruzamento reinicia todos os grupos deste workspace. Banners Site será mantido.",
         apply,
       );
     else apply();
@@ -1245,7 +1276,7 @@ window.PaidMedia = (() => {
     ensureWorkspaceStyles();
     S.modal = {type:"paid-export"};
     const count = Object.values(GOOGLE_ADS_SIZES).reduce((sum,sizes) => sum+sizes.length,0) + Object.keys(C.formats).length;
-    openModal(`<header class="modal-header"><div><h2 id="modal-title">Exportar Mídia Paga</h2><p>Meta ADS e Google ADS em pastas separadas.</p></div><button class="icon-btn" data-action="close-modal" aria-label="Fechar">${ico("x")}</button></header><div class="modal-content pm2-export-options"><label class="field"><span>Conjuntos</span><select id="pm-export-scope"><option value="current">${h(pack().name)} · ${count} imagens</option><option value="all">Todos os conjuntos · ${count*P.packs.length} imagens</option></select></label><div class="pm2-export-summary"><b>Meta ADS</b> · Feed, Stories e Horizontal<br><b>Google ADS</b> · Seis tamanhos derivados<br><span>Exemplo: Meta ADS 1 - Feed.png</span></div><p class="hint">Cada pasta reúne todos os conjuntos, sem subpastas de formato ou capa.</p></div><footer class="modal-footer"><button class="btn" data-pm="export-selected" data-destination="queue">Adicionar à fila</button><button class="btn primary" data-pm="export-selected" data-destination="download">${ico("download")}Baixar agora</button></footer>`);
+    openModal(`<header class="modal-header"><div><h2 id="modal-title">Exportar Mídia Paga</h2><p>Meta ADS e Google ADS em pastas separadas.</p></div><button class="icon-btn" data-action="close-modal" aria-label="Fechar">${ico("x")}</button></header><div class="modal-content pm2-export-options"><label class="field"><span>Conjuntos</span><select id="pm-export-scope"><option value="current">${h(pack().name)} · ${count} imagens</option><option value="group">Grupo ${P.groupIndex + 1} inteiro · ${count*P.packs.length} imagens</option>${P.groups.length > 1 ? `<option value="all">Todos os grupos · ${count*P.groups.reduce((sum,g) => sum+g.packs.length,0)} imagens</option>` : ""}</select></label><div class="pm2-export-summary"><b>Meta ADS</b> · Feed, Stories e Horizontal<br><b>Google ADS</b> · Seis tamanhos derivados<br><span>Numeração contínua entre os grupos (1–3, 4–6…).</span></div><p class="hint">Cada pasta reúne todos os conjuntos, sem subpastas de formato ou capa.</p></div><footer class="modal-footer"><button class="btn" data-pm="export-selected" data-destination="queue">Adicionar à fila</button><button class="btn primary" data-pm="export-selected" data-destination="download">${ico("download")}Baixar agora</button></footer>`);
   }
 
   // Usado pelo exportador central do studio.js para achatar apenas Mídia Paga.
@@ -1264,10 +1295,11 @@ window.PaidMedia = (() => {
     download(blob,`${queueSegment(P.title,"Campanha")} - Mídia Paga.zip`);
   }
 
-  async function exportImages(all, destination = "queue") {
+  async function exportImages(scope, destination = "queue") {
     if (P.busy) return;
 
-    const packs = all ? P.packs : [pack()];
+    const allPacks = P.groups.flatMap(g => g.packs);
+    const packs = scope === "all" ? allPacks : scope === "group" ? P.packs : [pack()];
     if (packs.some((p) => filled(p) !== p.count)) {
       return toast("Preencha todos os slots dos conjuntos que deseja exportar.");
     }
@@ -1281,7 +1313,7 @@ window.PaidMedia = (() => {
 
     try {
       for (const p of packs) {
-        const number = P.packs.indexOf(p) + 1;
+        const number = allPacks.indexOf(p) + 1;
         // A exportação de Mídia Paga não cria pastas por capa.
         const cluster = "Todos os conjuntos";
 
@@ -1309,7 +1341,7 @@ window.PaidMedia = (() => {
               cluster,
               `Meta ADS ${number} - ${c.name}.png`,
               original,
-              JSON.stringify(["pack", P.title, p.id, "meta", f]),
+              JSON.stringify(["pack", P.title, number, p.id, "meta", f]),
             ]);
             done++;
 
@@ -1325,7 +1357,7 @@ window.PaidMedia = (() => {
                 cluster,
                 `Google ADS ${number} - ${width}x${height}.png`,
                 blob,
-                JSON.stringify(["pack", P.title, p.id, "google", width, height]),
+                JSON.stringify(["pack", P.title, number, p.id, "google", width, height]),
               ]);
               done++;
             }
@@ -1364,7 +1396,7 @@ window.PaidMedia = (() => {
         openExportOptions();
         break;
       case "export-selected":
-        await exportImages($("#pm-export-scope").value === "all",el.dataset.destination);
+        await exportImages($("#pm-export-scope").value,el.dataset.destination);
         break;
       case "background-quick":
         openBackgrounds();
@@ -1413,8 +1445,20 @@ window.PaidMedia = (() => {
       case "combine":
         combine();
         break;
+      case "new-group":
+        S.modal = {type:"paid-new-group"};
+        openModal(`<header class="modal-header"><div><h2 id="modal-title">Adicionar grupo de criativos</h2><p>O novo grupo terá três conjuntos independentes.</p></div><button class="icon-btn" data-action="close-modal" aria-label="Fechar">${ico("x")}</button></header>
+          <div class="modal-content"><p>Você pode copiar os produtos, fundos e posições do Grupo ${P.groupIndex + 1} ou começar com os espaços vazios.</p></div>
+          <footer class="modal-footer"><button class="btn" data-pm="create-group">Começar vazio</button><button class="btn primary" data-pm="create-group" data-copy="true">Copiar grupo atual</button></footer>`);
+        break;
+      case "create-group":
+        if (S.modal?.type !== "paid-new-group") break;
+        closeModal();
+        P.groups.push(createGroup(el.dataset.copy === "true" ? group() : null));
+        selectGroup(P.groups.length - 1);
+        break;
       case "pack":
-        P.active = Number(el.dataset.index);
+        group().active = Number(el.dataset.index);
         P.selected = null;
         render();
         break;
@@ -1505,10 +1549,10 @@ window.PaidMedia = (() => {
         render();
         break;
       case "export-all":
-        exportImages(true);
+        exportImages("all");
         break;
       case "export-pack":
-        exportImages(false);
+        exportImages("current");
         break;
     }
   }
@@ -1529,6 +1573,10 @@ window.PaidMedia = (() => {
   document.addEventListener("change", (e) => {
     const el = e.target;
     if (P.busy) return;
+    if (el.hasAttribute("data-pm-group")) {
+      selectGroup(Number(el.value));
+      return;
+    }
     if (el.hasAttribute("data-pm-active-format")) {
       activateFormat(el.value);
       draw(el.value);
@@ -1557,7 +1605,7 @@ window.PaidMedia = (() => {
       return;
     }
     if (el.hasAttribute("data-pm-draft-file")) {
-      readBackgroundDraft(el.files[0], el.dataset.format);
+      setBackgroundFile(el.files[0], el.dataset.format, P.backgroundDraft);
       el.value = "";
       return;
     }
@@ -1672,7 +1720,7 @@ window.PaidMedia = (() => {
     }
   });
   window.addEventListener("beforeunload", (e) => {
-    if (P.packs.some((p) => filled(p))) {
+    if (hasGroupEdits()) {
       e.preventDefault();
       e.returnValue = "";
     }
