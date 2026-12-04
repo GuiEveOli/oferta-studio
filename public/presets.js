@@ -299,6 +299,11 @@ window.OFERTA_PRESETS = {
  },
  paidMedia: {
   themes: {
+    // Cada pasta contém pack-1, pack-2 e pack-3, com feed.png, stories.png e horizontal.png.
+    "semanal-1": {label: "Semanal 1", folder: "/assets/tematicas-midia/semanal-1", extension: "png"},
+    "semanal-2": {label: "Semanal 2", folder: "/assets/tematicas-midia/semanal-2", extension: "png"},
+    "semanal-3": {label: "Semanal 3", folder: "/assets/tematicas-midia/semanal-3", extension: "png"},
+
     "encarte-semanal": {
       label: "Encarte Semanal",
       folder: "/assets/tematicas-midia/encarte-semanal",
