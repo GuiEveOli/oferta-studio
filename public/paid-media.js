@@ -734,6 +734,7 @@ window.PaidMedia = (() => {
     scale,
     interactive = false,
     existing = null,
+    { includeBackground = true } = {},
   ) {
     const c = C.getFormat(f, p.id),
       b = p.boards[f];
@@ -762,19 +763,18 @@ window.PaidMedia = (() => {
       objects = [];
     await loadCreativeFonts();
     compactBoard(p, f);
-    if (b.image) {
+    if (includeBackground && b.image) {
       try {
-        const img = await loadImage(b.image),
-          s = Math.max(
-            c.width / img.naturalWidth,
-            c.height / img.naturalHeight,
-          );
+        const img = await loadImage(b.image);
+        const { left, top, scale } = backgroundPlacement(img, c.width, c.height);
         objects.push(
           new fabric.FabricImage(img, {
-            left: (c.width - img.naturalWidth * s) / 2,
-            top: (c.height - img.naturalHeight * s) / 2,
-            scaleX: s,
-            scaleY: s,
+            left,
+            top,
+            originX: "left",
+            originY: "top",
+            scaleX: scale,
+            scaleY: scale,
             selectable: false,
             evented: false,
           }),
@@ -851,7 +851,7 @@ window.PaidMedia = (() => {
       st.setDimensions({ width: c.width * scale, height: c.height * scale });
     st.setViewportTransform([scale, 0, 0, scale, 0, 0]);
     st.remove(...st.getObjects());
-    st.backgroundColor = b.background;
+    st.backgroundColor = includeBackground ? b.background : "";
     st.add(...objects);
     if (interactive) {
       st.on("selection:created", (e) => {
@@ -1236,6 +1236,39 @@ window.PaidMedia = (() => {
     landscape: [[1200, 628], [600, 314]],
   };
 
+  function backgroundPlacement(image, width, height) {
+    const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+    return {
+      left: (width - image.naturalWidth * scale) / 2,
+      top: (height - image.naturalHeight * scale) / 2,
+      scale,
+    };
+  }
+
+  async function composeExportBoard(foreground, board) {
+    const { width, height } = foreground;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = board.background || C.colors.background;
+    ctx.fillRect(0, 0, width, height);
+    if (board.image) {
+      let image;
+      try {
+        image = await loadImage(board.image);
+        if (!image.naturalWidth || !image.naturalHeight) throw new Error();
+      } catch {
+        throw new Error("Não foi possível carregar a imagem de fundo do conjunto.");
+      }
+      const { left, top, scale } = backgroundPlacement(image, width, height);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(image, left, top, image.naturalWidth * scale, image.naturalHeight * scale);
+    }
+    ctx.drawImage(foreground, 0, 0);
+    return canvas;
+  }
+
   function resizeForGoogleAds(source, width, height) {
     const canvas = document.createElement("canvas");
     canvas.width = width;
@@ -1276,21 +1309,23 @@ window.PaidMedia = (() => {
     ensureWorkspaceStyles();
     S.modal = {type:"paid-export"};
     const count = Object.values(GOOGLE_ADS_SIZES).reduce((sum,sizes) => sum+sizes.length,0) + Object.keys(C.formats).length;
-    openModal(`<header class="modal-header"><div><h2 id="modal-title">Exportar Mídia Paga</h2><p>Meta ADS e Google ADS em pastas separadas.</p></div><button class="icon-btn" data-action="close-modal" aria-label="Fechar">${ico("x")}</button></header><div class="modal-content pm2-export-options"><label class="field"><span>Conjuntos</span><select id="pm-export-scope"><option value="current">${h(pack().name)} · ${count} imagens</option><option value="group">Grupo ${P.groupIndex + 1} inteiro · ${count*P.packs.length} imagens</option>${P.groups.length > 1 ? `<option value="all">Todos os grupos · ${count*P.groups.reduce((sum,g) => sum+g.packs.length,0)} imagens</option>` : ""}</select></label><div class="pm2-export-summary"><b>Meta ADS</b> · Feed, Stories e Horizontal<br><b>Google ADS</b> · Seis tamanhos derivados<br><span>Numeração contínua entre os grupos (1–3, 4–6…).</span></div><p class="hint">Cada pasta reúne todos os conjuntos, sem subpastas de formato ou capa.</p></div><footer class="modal-footer"><button class="btn" data-pm="export-selected" data-destination="queue">Adicionar à fila</button><button class="btn primary" data-pm="export-selected" data-destination="download">${ico("download")}Baixar agora</button></footer>`);
+    openModal(`<header class="modal-header"><div><h2 id="modal-title">Exportar Mídia Paga</h2><p>Cada grupo tem sua pasta com as imagens de Meta ADS e Google ADS.</p></div><button class="icon-btn" data-action="close-modal" aria-label="Fechar">${ico("x")}</button></header><div class="modal-content pm2-export-options"><label class="field"><span>Conjuntos</span><select id="pm-export-scope"><option value="current">${h(pack().name)} · ${count} imagens</option><option value="group">Grupo ${P.groupIndex + 1} inteiro · ${count*P.packs.length} imagens</option>${P.groups.length > 1 ? `<option value="all">Todos os grupos · ${count*P.groups.reduce((sum,g) => sum+g.packs.length,0)} imagens</option>` : ""}</select></label><div class="pm2-export-summary"><b>Meta ADS</b> · Feed, Stories e Horizontal<br><b>Google ADS</b> · Seis tamanhos derivados<br><span>Numeração contínua entre os grupos (1–3, 4–6…).</span></div></div><footer class="modal-footer"><button class="btn" data-pm="export-selected" data-destination="queue">Adicionar à fila</button><button class="btn primary" data-pm="export-selected" data-destination="download">${ico("download")}Baixar agora</button></footer>`);
   }
 
-  // Usado pelo exportador central do studio.js para achatar apenas Mídia Paga.
-  // Banners Site continua com sua hierarquia atual.
+  // A fila armazena workspace/mídia/grupo/arquivo.
   function queueExportPath(path) {
     const parts = String(path).split("/");
     if (parts[0] !== "Mídia Paga") return null;
     if (parts[1] !== "Meta ADS" && parts[1] !== "Google ADS") return null;
-    return `${parts[1]}/${parts.slice(3).join("/")}`;
+    const [, media, group, filename] = parts;
+    return `${group}/${media}/${filename}`;
   }
 
   async function downloadPaidFiles(files) {
     const zip = new JSZip();
-    for (const [,media,,filename,data] of files) zip.file(`${media}/${filename}`,data);
+    for (const [workspace, media, group, filename, data] of files) {
+      zip.file(queueExportPath([workspace, media, group, filename].join("/")), data);
+    }
     const blob = await zip.generateAsync({type:"blob",compression:"STORE"});
     download(blob,`${queueSegment(P.title,"Campanha")} - Mídia Paga.zip`);
   }
@@ -1314,8 +1349,7 @@ window.PaidMedia = (() => {
     try {
       for (const p of packs) {
         const number = allPacks.indexOf(p) + 1;
-        // A exportação de Mídia Paga não cria pastas por capa.
-        const cluster = "Todos os conjuntos";
+        const groupFolder = `Grupo ${P.groups.findIndex(g => g.packs.includes(p)) + 1}`;
 
         for (const [f, c] of Object.entries(C.formats)) {
           const host = document.createElement("div");
@@ -1324,12 +1358,12 @@ window.PaidMedia = (() => {
           let result;
 
           try {
-            result = await scene(host, p, f, 1);
+            result = await scene(host, p, f, 1, false, null, { includeBackground: false });
             if (result.failed.length) {
               throw new Error("Não carregou: " + result.failed.join(", "));
             }
 
-            const canvas = result.st.toCanvasElement(1);
+            const canvas = await composeExportBoard(result.st.getElement(), p.boards[f]);
             if (canvas.width !== c.width || canvas.height !== c.height) {
               throw new Error("Dimensões de exportação incorretas.");
             }
@@ -1338,7 +1372,7 @@ window.PaidMedia = (() => {
             pending.push([
               "Mídia Paga",
               "Meta ADS",
-              cluster,
+              groupFolder,
               `Meta ADS ${number} - ${c.name}.png`,
               original,
               JSON.stringify(["pack", P.title, number, p.id, "meta", f]),
@@ -1354,7 +1388,7 @@ window.PaidMedia = (() => {
               pending.push([
                 "Mídia Paga",
                 "Google ADS",
-                cluster,
+                groupFolder,
                 `Google ADS ${number} - ${width}x${height}.png`,
                 blob,
                 JSON.stringify(["pack", P.title, number, p.id, "google", width, height]),

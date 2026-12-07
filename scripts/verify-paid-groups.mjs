@@ -5,10 +5,21 @@ import vm from "node:vm";
 const events = new Map(), app = {}, scope = {}, queue = [], messages = [];
 const S = { workspace: "paid" };
 const noop = () => {};
-const element = () => ({
-  style: {}, replaceChildren: noop, remove: noop,
-  getContext: () => ({ drawImage: noop }), toBlob: callback => callback(new Blob()),
-});
+const downloads = [];
+function element() {
+  const layers = [];
+  const ctx = {
+    fillRect() { layers.push(this.fillStyle); },
+    drawImage(source) { layers.push(...(source.layers ?? [source.src])); },
+  };
+  return {
+    layers, style: {}, replaceChildren: noop, remove: noop, isConnected: true,
+    getContext: () => ctx,
+    toBlob(callback) {
+      callback(new Blob([JSON.stringify({width: this.width, height: this.height, layers})]));
+    },
+  };
+}
 const document = {
   addEventListener(name, listener) {
     if (!events.has(name)) events.set(name, []);
@@ -18,9 +29,20 @@ const document = {
 };
 class Canvas {
   constructor(canvas, dimensions) { this.canvas = Object.assign(canvas, dimensions); }
+  getWidth() { return this.canvas.width; }
+  getHeight() { return this.canvas.height; }
   setViewportTransform() {}
   dispose() {}
-  toCanvasElement() { return this.canvas; }
+  getObjects() { return []; }
+  remove() {}
+  add() {}
+  renderAll() { this.canvas.layers.push("produtos"); }
+  getElement() { return this.canvas; }
+}
+class Zip {
+  files = new Map();
+  file(path, data) { this.files.set(path, data); }
+  async generateAsync() { return this.files; }
 }
 const context = vm.createContext({
   structuredClone, document, S, window: {addEventListener: noop, PaidMediaText: {compact: noop}},
@@ -28,7 +50,11 @@ const context = vm.createContext({
   $$: () => [], supportsPaid: () => true, shell: x => x, h: String, thumb: () => "", ico: () => "",
   icons: noop, requestAnimationFrame: noop, openModal: noop, closeModal: () => { S.modal = null; },
   toast: message => messages.push(message), loadCreativeFonts: noop,
-  loadImage: async () => ({naturalWidth: 100, naturalHeight: 100}),
+  loadImage: async src => {
+    if (src === "inexistente") throw new Error();
+    return {src, naturalWidth: 100, naturalHeight: 100};
+  },
+  JSZip: Zip, queueSegment: String, download: files => downloads.push(files),
   FileReader: class {readAsDataURL(file) { this.result = file.data; this.onload(); }},
   fabric: {StaticCanvas: Canvas, FabricImage: class {}}, enqueueDownload: (...entry) => queue.push(entry),
 });
@@ -78,7 +104,49 @@ for (const [value, count] of [["current",9],["group",27],["all",54]]) {
   assert.equal(queue.length,count,messages.at(-1));
   assert.equal(new Set(queue.map(entry=>entry[3])).size,count);
   assert.equal(new Set(queue.map(entry=>entry[5])).size,count);
+
+  const paths = new Set();
+  for (const [workspace, media, folder, filename, data] of queue) {
+    const number = Number(filename.match(/ADS (\d+) -/)[1]);
+    const groupIndex = Math.floor((number - 1) / 3);
+    const source = P.groups[groupIndex].packs[(number - 1) % 3];
+    assert.equal(folder, "Grupo " + (groupIndex + 1));
+    const path = context.window.PaidMedia.queueExportPath([workspace, media, folder, filename].join("/"));
+    assert.equal(path, folder + "/" + media + "/" + filename);
+    paths.add(path);
+    if (media === "Google ADS") {
+      const [width,height] = filename.match(/(\d+)x(\d+)\.png$/).slice(1).map(Number);
+      const format = width === height ? "feed" : width > height ? "landscape" : "stories";
+      const board = source.boards[format];
+      assert.deepEqual(JSON.parse(await data.text()), {
+        width, height, layers: [board.background, board.image, "produtos"],
+      });
+    }
+  }
+  click("export-selected",{destination:"download"});
+  await tick();
+  assert.deepEqual(new Set(downloads.at(-1).keys()),paths);
+  for (const [workspace, media, folder, filename, data] of queue) {
+    const path = context.window.PaidMedia.queueExportPath([workspace, media, folder, filename].join("/"));
+    assert.equal(await downloads.at(-1).get(path).text(),await data.text());
+  }
 }
+scope.value = "current";
+const activeFeed = P.packs[0].boards.feed;
+activeFeed.image = "";
+activeFeed.background = "#cb7c13";
+queue.length = 0;
+click("export-selected",{destination:"queue"});
+await tick();
+for (const entry of queue.filter(e => e[3].includes("1080x1080") || e[3].includes("1200x1200"))) {
+  assert.deepEqual(JSON.parse(await entry[4].text()).layers,["#cb7c13","produtos"]);
+}
+activeFeed.image = "inexistente";
+queue.length = 0;
+click("export-selected",{destination:"queue"});
+await tick();
+assert.match(messages.at(-1),/imagem de fundo/);
+assert.equal(queue.length,0);
 click("new-group"); click("create-group");
 assert.equal(P.groups.length,3);
 assert.ok(P.packs.every(pack=>pack.slots.every(slot=>slot === null)));
