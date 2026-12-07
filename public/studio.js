@@ -4282,6 +4282,10 @@ async function openSavedProject(file) {
     }
 
     const project = JSON.parse(projectText.replace(/^\uFEFF/, ''));
+    if (project?.workspace === 'paid') {
+      window.PaidMedia.openProject(project);
+      return;
+    }
     const validId = id => typeof id === 'string' && /^[\w-]+$/.test(id);
 
     if (

@@ -173,7 +173,7 @@ window.PaidMedia = (() => {
     toast(`Slot ${index + 1} atualizado nos três formatos.`);
   }
   function importContent() {
-    return `<div class="page-heading"><div><div class="eyebrow">MÍDIA PAGA · TRÊS FORMATOS VINCULADOS</div><h1>Mais produtos.<br>Uma campanha completa.</h1><p>Três conjuntos de 2, 3 e 2 produtos, em Feed, Stories e Horizontal.<br>Cada grupo reúne os três conjuntos. Adicione mais grupos para criar outras versões.</p></div>${P.report ? '<button class="btn" data-pm="back-editor">Voltar ao editor</button>' : ""}</div><div class="sources-grid">${["catalog", "prices"].map((key, i) => `<section class="source-card"><div class="card-title">${i + 1} · ${key === "catalog" ? "Informações dos produtos" : "Preços e mecânicas"}</div><div class="source-dropzone"><strong>${h(P[key]?.filename || "Selecione uma planilha")}</strong><p>${key === "catalog" ? "H: SKU · I: Produto · T: Imagem" : "H: Tipo · I: SKU · K/N: Preço · T/U: Quantidades · Z: Capa"}</p><label class="btn small">${ico("upload")}Selecionar arquivo<input type="file" accept=".xlsx,.xls,.csv,.tsv" data-pm-file="${key}" hidden></label></div>${(key === "catalog" ? S.catalogSource : S.priceSource) ? `<button class="source-previous" data-pm="site-source" data-kind="${key}">Usar planilha de Banners Site</button>` : ""}</section>`).join("")}</div><div class="import-next"><p>As planilhas e os ajustes deste workspace são independentes de Banners Site.</p><button class="btn primary" data-pm="combine" ${!P.catalog || !P.prices || P.busy ? "disabled" : ""}>${P.busy ? "Carregando…" : "Cruzar planilhas e montar conjuntos"}${ico("arrow-right")}</button></div>${P.report ? `<p>${P.report.products.length} ofertas disponíveis · ${P.report.issues.length} pendências excluídas.</p>` : ""}`;
+    return `<div class="page-heading"><div><div class="eyebrow">MÍDIA PAGA · TRÊS FORMATOS VINCULADOS</div><h1>Mais produtos.<br>Uma campanha completa.</h1><p>Três conjuntos de 2, 3 e 2 produtos, em Feed, Stories e Horizontal.<br>Cada grupo reúne os três conjuntos. Adicione mais grupos para criar outras versões.</p></div>${P.report ? '<button class="btn" data-pm="back-editor">Voltar ao editor</button>' : ""}</div><div class="sources-grid">${["catalog", "prices"].map((key, i) => `<section class="source-card"><div class="card-title">${i + 1} · ${key === "catalog" ? "Informações dos produtos" : "Preços e mecânicas"}</div><div class="source-dropzone"><strong>${h(P[key]?.filename || "Selecione uma planilha")}</strong><p>${key === "catalog" ? "H: SKU · I: Produto · T: Imagem" : "H: Tipo · I: SKU · K/N: Preço · T/U: Quantidades · Z: Capa"}</p><label class="btn small">${ico("upload")}Selecionar arquivo<input type="file" accept=".xlsx,.xls,.csv,.tsv" data-pm-file="${key}" hidden></label></div>${(key === "catalog" ? S.catalogSource : S.priceSource) ? `<button class="source-previous" data-pm="site-source" data-kind="${key}">Usar planilha de Banners Site</button>` : ""}</section>`).join("")}</div><div class="import-next"><label class="btn">Abrir projeto salvo<input type="file" id="project-file" accept=".json,.zip" hidden></label><p>As planilhas e os ajustes deste workspace são independentes de Banners Site.</p><button class="btn primary" data-pm="combine" ${!P.catalog || !P.prices || P.busy ? "disabled" : ""}>${P.busy ? "Carregando…" : "Cruzar planilhas e montar conjuntos"}${ico("arrow-right")}</button></div>${P.report ? `<p>${P.report.products.length} ofertas disponíveis · ${P.report.issues.length} pendências excluídas.</p>` : ""}`;
   }
   function filled(p) {
     return p.slots.filter(Boolean).length;
@@ -1308,14 +1308,25 @@ window.PaidMedia = (() => {
   function openExportOptions() {
     ensureWorkspaceStyles();
     S.modal = {type:"paid-export"};
-    const count = Object.values(GOOGLE_ADS_SIZES).reduce((sum,sizes) => sum+sizes.length,0) + Object.keys(C.formats).length;
-    openModal(`<header class="modal-header"><div><h2 id="modal-title">Exportar Mídia Paga</h2><p>Cada grupo tem sua pasta com as imagens de Meta ADS e Google ADS.</p></div><button class="icon-btn" data-action="close-modal" aria-label="Fechar">${ico("x")}</button></header><div class="modal-content pm2-export-options"><label class="field"><span>Conjuntos</span><select id="pm-export-scope"><option value="current">${h(pack().name)} · ${count} imagens</option><option value="group">Grupo ${P.groupIndex + 1} inteiro · ${count*P.packs.length} imagens</option>${P.groups.length > 1 ? `<option value="all">Todos os grupos · ${count*P.groups.reduce((sum,g) => sum+g.packs.length,0)} imagens</option>` : ""}</select></label><div class="pm2-export-summary"><b>Meta ADS</b> · Feed, Stories e Horizontal<br><b>Google ADS</b> · Seis tamanhos derivados<br><span>Numeração contínua entre os grupos (1–3, 4–6…).</span></div></div><footer class="modal-footer"><button class="btn" data-pm="export-selected" data-destination="queue">Adicionar à fila</button><button class="btn primary" data-pm="export-selected" data-destination="download">${ico("download")}Baixar agora</button></footer>`);
+    const rows = P.groups.map((_, index) => {
+      const active = index === P.groupIndex;
+      return `<fieldset class="pm2-export-summary">
+        <legend><label><input type="checkbox" data-pm-export-group="${index}" ${active ? "checked" : ""}> Grupo ${index + 1}</label></legend>
+        <div class="pm2-image-options">${["Meta ADS", "Google ADS"].map(media =>
+          `<label><input type="checkbox" data-pm-channel="${media}" checked ${active ? "" : "disabled"}> ${media}</label>`
+        ).join("")}</div></fieldset>`;
+    }).join("");
+    openModal(`<header class="modal-header"><div><h2 id="modal-title">Exportar Mídia Paga</h2><p>Selecione os grupos e os canais para exportar.</p></div><button class="icon-btn" data-action="close-modal" aria-label="Fechar">${ico("x")}</button></header>
+      <div class="modal-content pm2-export-options">${rows}
+        <label><input type="checkbox" id="pm-export-editable" checked> Incluir projeto editável (.json)</label>
+      </div><footer class="modal-footer"><button class="btn" data-pm="export-selected" data-destination="queue">Adicionar à fila</button><button class="btn primary" data-pm="export-selected" data-destination="download">${ico("download")}Baixar agora</button></footer>`);
   }
 
   // A fila armazena workspace/mídia/grupo/arquivo.
   function queueExportPath(path) {
     const parts = String(path).split("/");
     if (parts[0] !== "Mídia Paga") return null;
+    if (parts[1] === "Editável") return parts[3];
     if (parts[1] !== "Meta ADS" && parts[1] !== "Google ADS") return null;
     const [, media, group, filename] = parts;
     return `${group}/${media}/${filename}`;
@@ -1330,26 +1341,78 @@ window.PaidMedia = (() => {
     download(blob,`${queueSegment(P.title,"Campanha")} - Mídia Paga.zip`);
   }
 
-  async function exportImages(scope, destination = "queue") {
-    if (P.busy) return;
+  function openProject(project) {
+    const validProduct = p => p && typeof p.id === "string" && typeof p.name === "string";
+    const validBoard = (board, pack) => board && board.presetPack === pack.id &&
+      (!board.layout || (["x", "y", "scale"].every(key =>
+        board.layout[key] === undefined || Number.isFinite(board.layout[key])) &&
+        [undefined, "row", "column"].includes(board.layout.direction))) &&
+      Array.isArray(board.nodes) && board.nodes.every(node => node &&
+        typeof node.id === "string" && /^[\w-]+$/.test(node.id) &&
+        Number.isInteger(node.slot) && node.slot >= 0 && node.slot < pack.count);
+    const validPack = (p, index) => p?.id === C.packs[index].id &&
+      Number.isInteger(p.count) && p.count >= 1 && p.count <= 6 &&
+      Array.isArray(p.slots) && p.slots.length === p.count &&
+      p.slots.every(slot => slot === null || validProduct(slot)) &&
+      p.boards && Object.keys(p.boards).length === Object.keys(C.formats).length &&
+      Object.keys(C.formats).every(f => validBoard(p.boards[f], p));
+    if (project.version !== 1 || !Object.hasOwn(window.OFFER_BRANDS, project.brand) ||
+        !window.OFFER_BRANDS[project.brand].workspaces.includes("paid") ||
+        !Array.isArray(project.products) || !project.products.every(validProduct) ||
+        !Array.isArray(project.groups) || !project.groups.length ||
+        !project.groups.every(g => Array.isArray(g?.packs) && g.packs.length === C.packs.length &&
+          g.packs.every(validPack)))
+      throw Error("Projeto de Mídia Paga inválido ou incompatível.");
 
+    const restore = () => {
+      if (S.brand !== project.brand) switchBrand(project.brand);
+      if (S.brand !== project.brand) return;
+      closeBackgrounds();
+      const groups = project.groups.map(({packs, active}) => ({
+        packs, active: Number.isInteger(active) && packs[active] ? active : 0, history: [], future: [],
+      }));
+      const products = project.products;
+      Object.assign(P, {groups, groupIndex: Number.isInteger(project.groupIndex) && groups[project.groupIndex] ? project.groupIndex : 0,
+        catalog: null, prices: null, report: {products, clusters: [...new Set(products.map(p => p.cluster).filter(Boolean))], issues: []},
+        title: typeof project.title === "string" ? project.title : "Campanha", importing: false,
+        selected: null, query: "", cluster: "", page: 1, focus: "feed", zoomFormat: null, layoutFormat: "feed"});
+      S.workspace = "paid";
+      window.renderBannerWorkspace();
+      toast("Projeto de Mídia Paga aberto.");
+    };
+    if (hasGroupEdits()) openConfirm("Abrir projeto salvo?", "O projeto substituirá os grupos atuais de Mídia Paga.", restore);
+    else restore();
+  }
+
+  function exportSelection() {
+    return $$("[data-pm-export-group]:checked").map(input => ({
+      index: Number(input.dataset.pmExportGroup),
+      channels: Array.from(input.closest("fieldset").querySelectorAll("[data-pm-channel]:checked"),
+        channel => channel.dataset.pmChannel),
+    }));
+  }
+
+  async function exportImages(selection, editable, destination) {
+    if (P.busy) return;
+    if (!selection.length) return toast("Selecione pelo menos um grupo.");
     const allPacks = P.groups.flatMap(g => g.packs);
-    const packs = scope === "all" ? allPacks : scope === "group" ? P.packs : [pack()];
-    if (packs.some((p) => filled(p) !== p.count)) {
-      return toast("Preencha todos os slots dos conjuntos que deseja exportar.");
-    }
+    const packs = selection.flatMap(({index, channels}) =>
+      channels.length ? P.groups[index].packs.map(p => ({p, index, channels})) : []);
+    if (!editable && selection.some(row => !row.channels.length))
+      return toast("Escolha um canal para cada grupo ou inclua o projeto editável.");
+    if (packs.some(({p}) => filled(p) !== p.count))
+      return toast("Preencha todos os slots dos grupos selecionados para exportar imagens.");
 
     closeModal();
     P.busy = true;
     render();
 
     const pending = [];
-    let done = 0;
 
     try {
-      for (const p of packs) {
+      for (const {p, index, channels} of packs) {
         const number = allPacks.indexOf(p) + 1;
-        const groupFolder = `Grupo ${P.groups.findIndex(g => g.packs.includes(p)) + 1}`;
+        const groupFolder = `Grupo ${index + 1}`;
 
         for (const [f, c] of Object.entries(C.formats)) {
           const host = document.createElement("div");
@@ -1368,8 +1431,9 @@ window.PaidMedia = (() => {
               throw new Error("Dimensões de exportação incorretas.");
             }
 
-            const original = await paidExportPng(canvas);
-            pending.push([
+            const meta = channels.includes("Meta ADS");
+            const original = meta ? await paidExportPng(canvas) : null;
+            if (meta) pending.push([
               "Mídia Paga",
               "Meta ADS",
               groupFolder,
@@ -1377,12 +1441,12 @@ window.PaidMedia = (() => {
               original,
               JSON.stringify(["pack", P.title, number, p.id, "meta", f]),
             ]);
-            done++;
 
+            if (!channels.includes("Google ADS")) continue;
             for (const [width, height] of GOOGLE_ADS_SIZES[f] || []) {
               const sameSize = width === canvas.width && height === canvas.height;
               const blob = sameSize
-                ? original
+                ? original ?? await paidExportPng(canvas)
                 : await paidExportPng(resizeForGoogleAds(canvas, width, height));
 
               pending.push([
@@ -1393,7 +1457,6 @@ window.PaidMedia = (() => {
                 blob,
                 JSON.stringify(["pack", P.title, number, p.id, "google", width, height]),
               ]);
-              done++;
             }
           } finally {
             await result?.st.dispose();
@@ -1402,12 +1465,23 @@ window.PaidMedia = (() => {
         }
       }
 
+      if (editable) {
+        const groups = selection.map(({index}) => {
+          const {packs, active} = P.groups[index];
+          return {packs, active};
+        });
+        const project = {version: 1, workspace: "paid", brand: S.brand, title: P.title, groups,
+          products: P.report?.products || [], groupIndex: Math.max(0, selection.findIndex(row => row.index === P.groupIndex))};
+        const filename = `${queueSegment(P.title, "Campanha")} - Mídia Paga (Editável).json`;
+        pending.push(["Mídia Paga", "Editável", "Projeto", filename, JSON.stringify(project, null, 2),
+          JSON.stringify(["editable", P.title, selection.map(row => row.index)])]);
+      }
       if (destination === "download") {
         await downloadPaidFiles(pending);
-        toast(`ZIP preparado com ${done} imagens.`);
+        toast(`ZIP preparado. Arquivos: ${pending.length}.`);
       } else {
         for (const entry of pending) enqueueDownload(...entry);
-        toast(`${done} imagens adicionadas à fila.`);
+        toast(`Arquivos adicionados à fila: ${pending.length}.`);
       }
     } catch (error) {
       toast("Exportação interrompida: " + error.message);
@@ -1430,7 +1504,7 @@ window.PaidMedia = (() => {
         openExportOptions();
         break;
       case "export-selected":
-        await exportImages($("#pm-export-scope").value,el.dataset.destination);
+        await exportImages(exportSelection(), $("#pm-export-editable").checked, el.dataset.destination);
         break;
       case "background-quick":
         openBackgrounds();
@@ -1582,12 +1656,7 @@ window.PaidMedia = (() => {
         });
         render();
         break;
-      case "export-all":
-        exportImages("all");
-        break;
-      case "export-pack":
-        exportImages("current");
-        break;
+
     }
   }
   document.addEventListener("click", (e) => {
@@ -1607,6 +1676,11 @@ window.PaidMedia = (() => {
   document.addEventListener("change", (e) => {
     const el = e.target;
     if (P.busy) return;
+    if (el.hasAttribute("data-pm-export-group")) {
+      for (const channel of el.closest("fieldset").querySelectorAll("[data-pm-channel]"))
+        channel.disabled = !el.checked;
+      return;
+    }
     if (el.hasAttribute("data-pm-group")) {
       selectGroup(Number(el.value));
       return;
@@ -1768,5 +1842,6 @@ window.PaidMedia = (() => {
     state: P,
     closeBackgrounds,
     queueExportPath,
+    openProject,
   };
 })();
