@@ -480,7 +480,13 @@ window.PaidMedia = (() => {
   function layoutControls() {
     const f = P.focus || P.layoutFormat, c = C.formats[f];
     const l = L.get(c,pack().boards[f]);
-    return `<label class="field"><span>Orientação dos produtos</span><select data-pm-layout="direction"><option value="row" ${l.direction === "row" ? "selected" : ""}>Horizontal</option><option value="column" ${l.direction === "column" ? "selected" : ""}>Vertical</option></select></label><div class="field-row">${dataField("Conjunto X",Math.round(l.x),'data-pm-layout="x"')}${dataField("Conjunto Y",Math.round(l.y),'data-pm-layout="y"')}</div>${dataField("Escala do conjunto (%)",Math.round(l.scale*10)/10,'data-pm-layout="scale" min="10" max="200" step="1"')}<input type="range" min="10" max="200" step="1" value="${l.scale}" data-pm-layout-range aria-label="Escala do conjunto"><button class="btn small" data-pm="layout-center">Centralizar conjunto</button><p class="hint">Ajustes de composição somente em ${h(c.name)}.</p>`;
+    const count = pack().count;
+    const perRow = Math.min(l.productsPerRow, count);
+    const rowOptions = Array.from({length: count}, (_, index) => {
+      const value = index + 1;
+      return `<option value="${value}" ${value === perRow ? "selected" : ""}>${value}</option>`;
+    }).join("");
+    return `<label class="field"><span>Produtos por linha</span><select data-pm-layout="productsPerRow"><option value="0" ${perRow ? "" : "selected"}>Automático</option>${rowOptions}</select></label><label class="field"><span>Orientação dos produtos</span><select data-pm-layout="direction"><option value="row" ${l.direction === "row" ? "selected" : ""}>Horizontal</option><option value="column" ${l.direction === "column" ? "selected" : ""}>Vertical</option></select></label><div class="field-row">${dataField("Conjunto X",Math.round(l.x),'data-pm-layout="x"')}${dataField("Conjunto Y",Math.round(l.y),'data-pm-layout="y"')}</div>${dataField("Escala do conjunto (%)",Math.round(l.scale*10)/10,'data-pm-layout="scale" min="10" max="200" step="1"')}<input type="range" min="10" max="200" step="1" value="${l.scale}" data-pm-layout-range aria-label="Escala do conjunto"><button class="btn small" data-pm="layout-center">Centralizar conjunto</button><p class="hint">Ajustes de composição somente em ${h(c.name)}.</p>`;
   }
   function syncOverlays() {
     for (const el of $$(".pm-slot-overlay")) {
@@ -502,7 +508,7 @@ window.PaidMedia = (() => {
     const f = P.focus || P.layoutFormat,
       l = L.get(C.formats[f], pack().boards[f]);
     for (const el of $$("[data-pm-layout]")) {
-      if (el !== document.activeElement) el.value = l[el.dataset.pmLayout];
+      if (el !== document.activeElement) el.value = el.dataset.pmLayout === "productsPerRow" ? Math.min(l.productsPerRow, pack().count) : l[el.dataset.pmLayout];
     }
     $$("[data-pm-layout-range]").forEach((el) => {
       if (el !== document.activeElement) el.value = l.scale;
