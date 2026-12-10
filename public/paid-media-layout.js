@@ -2,12 +2,26 @@
  * x/y: canto superior esquerdo; scale: percentual; direction: row ou column. */
 window.PaidMediaLayout = {
   resolve(format,board){return board.presetPack?window.PAID_MEDIA_PRESETS.getFormat(format.id,board.presetPack):format},
-  get(format, board) {format=this.resolve(format,board);return {direction:format.direction,x:format.panel.x,y:format.panel.y,scale:100,...board.layout}},
+  get(format, board) {format=this.resolve(format,board);return {productsPerRow:0,direction:format.direction,x:format.panel.x,y:format.panel.y,scale:100,...board.layout}},
   frame(format, board) {
     format=this.resolve(format,board);const l=this.get(format,board),swap=l.direction!==format.direction;
     return {x:l.x,y:l.y,width:format.panel[swap?'height':'width']*l.scale/100,height:format.panel[swap?'width':'height']*l.scale/100,direction:l.direction};
   },
-  slots(format,board,count){const r=this.frame(format,board);return window.PAID_MEDIA_PRESETS.getSlots({...format,panel:{x:r.x,y:r.y,width:r.width,height:r.height},direction:r.direction},count)},
+  slots(format, board, count) {
+    const panel = this.frame(format, board);
+    const limit = board.layout?.productsPerRow;
+    if (!Number.isInteger(limit) || limit < 1) {
+      return window.PAID_MEDIA_PRESETS.getSlots({...format, panel, direction: panel.direction}, count);
+    }
+    const columns = Math.min(limit, count);
+    const width = panel.width / columns;
+    const height = panel.height / Math.ceil(count / columns);
+    return Array.from({length: count}, (_, index) => ({
+      x: panel.x + (index % columns) * width,
+      y: panel.y + Math.floor(index / columns) * height,
+      width, height,
+    }));
+  },
   apply(format,board,count,patch){
     format=this.resolve(format,board);const old=this.get(format,board),before=this.slots(format,board,count),oldFrame=this.frame(format,board);
     const next={...old,...patch};
