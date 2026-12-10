@@ -486,7 +486,7 @@ window.PaidMedia = (() => {
       const value = index + 1;
       return `<option value="${value}" ${value === perRow ? "selected" : ""}>${value}</option>`;
     }).join("");
-    return `<label class="field"><span>Produtos por linha</span><select data-pm-layout="productsPerRow"><option value="0" ${perRow ? "" : "selected"}>Automático</option>${rowOptions}</select></label><label class="field"><span>Orientação dos produtos</span><select data-pm-layout="direction"><option value="row" ${l.direction === "row" ? "selected" : ""}>Horizontal</option><option value="column" ${l.direction === "column" ? "selected" : ""}>Vertical</option></select></label><div class="field-row">${dataField("Conjunto X",Math.round(l.x),'data-pm-layout="x"')}${dataField("Conjunto Y",Math.round(l.y),'data-pm-layout="y"')}</div>${dataField("Escala do conjunto (%)",Math.round(l.scale*10)/10,'data-pm-layout="scale" min="10" max="200" step="1"')}<input type="range" min="10" max="200" step="1" value="${l.scale}" data-pm-layout-range aria-label="Escala do conjunto"><button class="btn small" data-pm="layout-center">Centralizar conjunto</button><p class="hint">Ajustes de composição somente em ${h(c.name)}.</p>`;
+    return `<label class="field"><span>Produtos por linha</span><select data-pm-layout="productsPerRow"><option value="0" ${perRow ? "" : "selected"}>Automático</option>${rowOptions}</select></label>${dataField("Altura do card (px a 100%)",Number(l.cardHeight.toFixed(2)),'data-pm-layout="cardHeight" min="1" step="any"')}<label class="field"><span>Orientação dos produtos</span><select data-pm-layout="direction"><option value="row" ${l.direction === "row" ? "selected" : ""}>Horizontal</option><option value="column" ${l.direction === "column" ? "selected" : ""}>Vertical</option></select></label><div class="field-row">${dataField("Conjunto X",Math.round(l.x),'data-pm-layout="x"')}${dataField("Conjunto Y",Math.round(l.y),'data-pm-layout="y"')}</div>${dataField("Escala do conjunto (%)",Math.round(l.scale*10)/10,'data-pm-layout="scale" min="10" max="200" step="1"')}<input type="range" min="10" max="200" step="1" value="${l.scale}" data-pm-layout-range aria-label="Escala do conjunto"><button class="btn small" data-pm="layout-center">Centralizar conjunto</button><p class="hint">Ajustes de composição somente em ${h(c.name)}.</p>`;
   }
   function syncOverlays() {
     for (const el of $$(".pm-slot-overlay")) {
@@ -533,6 +533,7 @@ window.PaidMedia = (() => {
     if (
       key !== "direction" &&
       (!Number.isFinite(value) ||
+        (key === "cardHeight" && value < 1) ||
         (key === "scale" && (value < 10 || value > 200)))
     ) {
       if (!live) renderProperties();
@@ -789,7 +790,7 @@ window.PaidMedia = (() => {
         failed.push("Imagem de fundo");
       }
     }
-    const frame = L.frame(c, b),
+    const frame = L.frame(c, b, p.count),
       { x, y, width: w, height: ht } = frame;
     if (b.panelVisible !== false)
       objects.push(
@@ -809,8 +810,8 @@ window.PaidMedia = (() => {
     if (b.panelVisible !== false)
       slots.slice(1).forEach((s) => {
         const pts =
-          frame.direction === "row"
-            ? [s.x, y + ht * 0.15, s.x, y + ht * 0.85]
+          s.x !== x
+            ? [s.x, s.y + s.height * 0.15, s.x, s.y + s.height * 0.85]
             : [x + w * 0.26, s.y, x + w * 0.74, s.y];
         objects.push(
           new fabric.Line(pts, {
@@ -1352,6 +1353,8 @@ window.PaidMedia = (() => {
     const validBoard = (board, pack) => board && board.presetPack === pack.id &&
       (!board.layout || (["x", "y", "scale"].every(key =>
         board.layout[key] === undefined || Number.isFinite(board.layout[key])) &&
+        (board.layout.cardHeight === undefined || (Number.isFinite(board.layout.cardHeight) && board.layout.cardHeight > 0)) &&
+        (board.layout.productsPerRow === undefined || (Number.isInteger(board.layout.productsPerRow) && board.layout.productsPerRow >= 0 && board.layout.productsPerRow <= 6)) &&
         [undefined, "row", "column"].includes(board.layout.direction))) &&
       Array.isArray(board.nodes) && board.nodes.every(node => node &&
         typeof node.id === "string" && /^[\w-]+$/.test(node.id) &&
@@ -1377,6 +1380,17 @@ window.PaidMedia = (() => {
       const groups = project.groups.map(({packs, active}) => ({
         packs, active: Number.isInteger(active) && packs[active] ? active : 0, history: [], future: [],
       }));
+      // Older projects divided a fixed panel between rows. Keep their saved nodes aligned.
+      for (const group of groups) for (const pack of group.packs) {
+        for (const [f, board] of Object.entries(pack.boards)) {
+          if (board.layout?.cardHeight !== undefined) continue;
+          const preset = C.getFormat(f, pack.id);
+          const layout = L.get(preset, board);
+          const height = preset.panel[layout.direction === preset.direction ? "height" : "width"];
+          const rows = Math.ceil(pack.count / L.columns(layout, pack.count));
+          board.layout = {...layout, cardHeight: height / rows};
+        }
+      }
       const products = project.products;
       Object.assign(P, {groups, groupIndex: Number.isInteger(project.groupIndex) && groups[project.groupIndex] ? project.groupIndex : 0,
         catalog: null, prices: null, report: {products, clusters: [...new Set(products.map(p => p.cluster).filter(Boolean))], issues: []},
@@ -1474,7 +1488,11 @@ window.PaidMedia = (() => {
       if (editable) {
         const groups = selection.map(({index}) => {
           const {packs, active} = P.groups[index];
-          return {packs, active};
+          const savedPacks = structuredClone(packs);
+          for (const pack of savedPacks) {
+            for (const [f, board] of Object.entries(pack.boards)) board.layout = L.get(C.formats[f], board);
+          }
+          return {packs: savedPacks, active};
         });
         const project = {version: 1, workspace: "paid", brand: S.brand, title: P.title, groups,
           products: P.report?.products || [], groupIndex: Math.max(0, selection.findIndex(row => row.index === P.groupIndex))};
@@ -1531,7 +1549,7 @@ window.PaidMedia = (() => {
         const format = P.focus || P.layoutFormat,
           c = C.formats[format],
           board = p.boards[format],
-          r = L.frame(c, board);
+          r = L.frame(c, board, p.count);
         record();
         L.apply(c, board, p.count, {
           x: (c.width - r.width) / 2,
