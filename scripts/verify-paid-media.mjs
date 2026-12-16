@@ -55,6 +55,9 @@ adjusted.x = 685;
 for (const [product, expected, legal] of [
   [{...club, offerKind:'percentage', percentage:35, upTo:true}, 'Com até 35% OFF'],
   [{...take, offerLegal:'Válido hoje'}, 'LEVE 3\nPAGUE 2', 'Válido hoje'],
+  [{...take, showLegal:false, offerLegal:'Oculto'}, 'LEVE 3\nPAGUE 2'],
+  [{...normal, showLegal:true, offerLegal:'Por unidade'}, vm.runInContext('money(12.99)', ctx), 'Por unidade'],
+  [{...club, offerKind:'percentage', percentage:20, showLegal:true, offerLegal:'Só hoje'}, '20% OFF', 'Só hoje'],
   [{...normal, offerKind:'percentage', percentage:0}, '0% OFF'],
   [normal, vm.runInContext('money(12.99)', ctx)],
 ]) {

@@ -19,11 +19,19 @@ await vm.runInContext(`(async () => {
   S.report = { products: [product, club, missing] };
   S.format = 'promo-desk';
   const responsive = makeBoard(product);
+  responsive.offer.showLegal = true;
+  responsive.offer.offerLegal = 'Limite por cliente';
+  syncOfferNodes(responsive);
+  synchronizeResponsiveBoard(responsive);
   S.format = 'mini';
   S.boards = [responsive, makeBoard(missing)];
   const before = JSON.stringify(S.boards);
   const boards = [...siteExportBoards(siteExportPlan(S.boards, new Set(['B'])))];
   assert.equal(boards.length, 5);
+  for (const board of boards) {
+    const legal = board.nodes.find(n => n.role === 'offerLegal');
+    assert.equal(legal?.text, board.product.sku === '123' ? 'Limite por cliente' : undefined);
+  }
   assert.equal(JSON.stringify(S.boards), before);
   const variants = boards.filter(b => b.product.cluster === 'B');
   assert.equal(variants.length, 2);

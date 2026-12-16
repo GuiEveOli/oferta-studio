@@ -580,6 +580,9 @@ function initialOffer(p) {
       : p.offerKind === 'takePay'
         ? 'takePay'
         : 'price',
+    showLegal: p.showLegal ?? (p.offerKind === "takePay"),
+    offerLegal: p.offerLegal ?? OFFER_LEGAL,
+    legalByModel: { ...p.legalByModel },
     showClub:
       typeof p.showClub === "boolean"
         ? p.showClub
@@ -592,7 +595,28 @@ function initialOffer(p) {
   };
 }
 function ensureOffer(b) {
-  return b.offer || (b.offer = initialOffer(b.product));
+  // Em projetos anteriores, o texto personalizado ficava apenas na prancheta.
+  const offer = b.offer ?? initialOffer(b.product);
+  if (b.offer?.offerLegal == null) {
+    offer.offerLegal = b.nodes.find(n => n.role === "offerLegal")?.text
+      ?? b.offerDrafts?.offerLegal?.text ?? offer.offerLegal ?? OFFER_LEGAL;
+  }
+  offer.showLegal ??= offer.model === "takePay";
+  b.offer = offer;
+  return offer;
+}
+
+function switchOfferModel(offer, model) {
+  if (offer.model === model) return;
+  offer.legalByModel ??= {};
+  offer.legalByModel[offer.model] = {
+    showLegal: offer.showLegal,
+    offerLegal: offer.offerLegal,
+  };
+  const saved = offer.legalByModel[model];
+  offer.model = model;
+  offer.showLegal = saved?.showLegal ?? (model === "takePay");
+  offer.offerLegal = saved?.offerLegal ?? OFFER_LEGAL;
 }
 function defaultNodes(p, offer = initialOffer(p), format = "vertical") {
   const nodes = baseNodes({ ...p, price: offer.price });
@@ -613,12 +637,14 @@ function defaultNodes(p, offer = initialOffer(p), format = "vertical") {
       rotation: 0,
       opacity: 1,
     };
+  }
+  if (offer.showLegal) {
     nodes.push({
       id: uid(),
       type: "text",
       role: "offerLegal",
       label: "Texto legal",
-      text: OFFER_LEGAL,
+      text: offer.offerLegal,
       ...bannerPresets().layouts.vertical.offerLegal,
       fontFamily: "Cocogoose Pro",
       fontStyle: "normal",
@@ -767,7 +793,8 @@ function syncOfferNodes(b) {
       }
       const node = { ...old };
       if (fresh.role === "price") node.value = offer.price;
-      if (fresh.role === "offerHeadline") node.text = fresh.text;
+      if (fresh.role === "offerHeadline" || fresh.role === "offerLegal")
+        node.text = fresh.text;
       if (fresh.role === "offerDiscount") {
         node.value = offer.percentage;
         node.upTo = offer.upTo;
@@ -849,9 +876,12 @@ function offerProperties(b) {
       ([v, t]) =>
         `<option value="${v}" ${o.model === v ? "selected" : ""}>${t}</option>`,
     )
-    .join(
-      "",
-    )}</select></label><label class="toggle-row">Mostrar selo Clube K<input type="checkbox" data-mechanic="showClub" ${o.showClub ? "checked" : ""}></label>${o.model === "takePay" ? `<div class="field-row" style="margin-top:12px">${field("Quantidade Leve", o.takeQty, 'data-mechanic="takeQty" type="number" min="2" step="1"')}${field("Quantidade Pague", o.payQty, 'data-mechanic="payQty" type="number" min="1" step="1"')}</div><label class="field"><span>Texto legal</span><textarea data-role="offerLegal" aria-label="Texto legal">${h(b.nodes.find((n) => n.role === "offerLegal")?.text || "")}</textarea></label>` : o.model === "percentage" ? `${field("Desconto (%)", o.percentage, 'data-mechanic="percentage" type="number" min="0" max="100" step="1"')}<label class="toggle-row">Mostrar “com até”<input type="checkbox" data-mechanic="upTo" aria-label="Mostrar com até" ${o.upTo ? "checked" : ""}></label>` : field("Preço (R$)", o.price, 'data-role="price" inputmode="decimal"') + clusterPriceBox(b)}<p class="hint">${o.model === "percentage" ? "Informe o desconto desejado. O selo pode ser ativado em qualquer modelo." : o.model === "takePay" ? "A faixa mostra as quantidades, sem preço monetário." : "Alterar o selo não altera o valor do preço."}</p></section>`;
+    .join("")}</select></label>
+    <label class="toggle-row">Mostrar selo Clube K<input type="checkbox" data-mechanic="showClub" ${o.showClub ? "checked" : ""}></label>
+    ${o.model === "takePay" ? `<div class="field-row" style="margin-top:12px">${field("Quantidade Leve", o.takeQty, 'data-mechanic="takeQty" type="number" min="2" step="1"')}${field("Quantidade Pague", o.payQty, 'data-mechanic="payQty" type="number" min="1" step="1"')}</div>` : o.model === "percentage" ? `${field("Desconto (%)", o.percentage, 'data-mechanic="percentage" type="number" min="0" max="100" step="1"')}<label class="toggle-row">Mostrar “com até”<input type="checkbox" data-mechanic="upTo" aria-label="Mostrar com até" ${o.upTo ? "checked" : ""}></label>` : field("Preço (R$)", o.price, 'data-role="price" inputmode="decimal"') + clusterPriceBox(b)}
+    <label class="toggle-row">Mostrar texto legal<input type="checkbox" data-mechanic="showLegal" ${o.showLegal ? "checked" : ""}></label>
+    ${o.showLegal ? `<label class="field"><span>Texto legal</span><textarea data-role="offerLegal" aria-label="Texto legal">${h(o.offerLegal)}</textarea></label>` : ""}
+    <p class="hint">${o.model === "percentage" ? "Informe o desconto desejado. O selo pode ser ativado em qualquer modelo." : o.model === "takePay" ? "A faixa mostra as quantidades, sem preço monetário." : "Alterar o selo não altera o valor do preço."}</p></section>`;
 }
 
 
@@ -892,7 +922,8 @@ function updateMechanic(el, refresh) {
   }
   if (o[key] === value) return;
   snapshot();
-  o[key] = value;
+  if (key === "model") switchOfferModel(o, value);
+  else o[key] = value;
   syncOfferNodes(b);
   clearModelSelection();
   drawStage();
@@ -2728,8 +2759,15 @@ function deleteSelection() {
   const ids = new Set(selectedModels().map((n) => n.id));
   if (!ids.size) return;
   snapshot();
-  current().nodes = current().nodes.filter((n) => !ids.has(n.id));
-  current().preview = null;
+  const board = current();
+  const legal = board.nodes.find(n => n.role === "offerLegal" && ids.has(n.id));
+  if (legal) {
+    ensureOffer(board).showLegal = false;
+    board.offerDrafts ??= {};
+    board.offerDrafts.offerLegal = legal;
+  }
+  board.nodes = board.nodes.filter((n) => !ids.has(n.id));
+  board.preview = null;
   clearModelSelection();
   drawStage();
   renderProperties();
@@ -3666,7 +3704,8 @@ function replaceProduct(p) {
       const old = previous.get(fresh.role);
       if (!old) return fresh;
       if (fresh.role === "price") old.value = p.price;
-      if (fresh.role === "offerHeadline") old.text = fresh.text;
+      if (fresh.role === "offerHeadline" || fresh.role === "offerLegal")
+        old.text = fresh.text;
       if (fresh.role === "offerDiscount") {
         old.value = fresh.value;
         old.upTo = fresh.upTo;
@@ -4700,7 +4739,7 @@ function applyClusterOffer(board, offer) {
   const mechanic = ensureOffer(board);
   const priceNode = board.nodes.find((node) => node.role === "price");
   const keepNodes = priceNode && mechanic.model === "price" && mechanic.showClub === (offer.offerKind === "club");
-  mechanic.model = "price";
+  switchOfferModel(mechanic, "price");
   mechanic.showClub = offer.offerKind === "club";
 
   updateBoardPrice(board, offer.price);
@@ -5580,6 +5619,7 @@ function updateProperty(el, refresh) {
     if (n[key] === v) return;
     snapshot();
     n[key] = v;
+    if (key === "text" && n.role === "offerLegal") ensureOffer(b).offerLegal = v;
     if (key === "fontFamily")
       n.fontWeight =
         v === "Cera Pro"
@@ -5612,7 +5652,10 @@ function updateProperty(el, refresh) {
       n.value = v;
       updateBoardPrice(b, v);
       renderBoardList();
-    } else n.text = v;
+    } else {
+      n.text = v;
+      if (key === "offerLegal") ensureOffer(b).offerLegal = v;
+    }
   } else if (el.dataset.theme) {
     const key = el.dataset.theme;
     if (key !== "gradient" && !/^#[a-f0-9]{6}$/i.test(value)) return;

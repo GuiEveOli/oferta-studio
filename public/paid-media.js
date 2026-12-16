@@ -135,8 +135,7 @@ window.PaidMedia = (() => {
       badge.width = badge.height * C.badgeAspectRatio;
       nodes.push(badge);
     }
-    if (o.model === "takePay")
-      nodes.push(node("legal", "text", product.offerLegal ?? OFFER_LEGAL));
+    if (o.showLegal) nodes.push(node("legal", "text", o.offerLegal));
     nodes.forEach((n) => {
       if (n.type === "text") {
         n.wrapWidth = n.width;
@@ -1071,8 +1070,11 @@ window.PaidMedia = (() => {
           ${dataField("Quantidade Leve", offer.takeQty, 'name="takeQty" min="2" step="1" required')}
           ${dataField("Quantidade Pague", offer.payQty, 'name="payQty" min="1" step="1" required')}
         </div>
-        <label class="field"><span>Texto legal</span><textarea name="offerLegal">${h(product.offerLegal ?? OFFER_LEGAL)}</textarea></label>
-      </fieldset>`;
+      </fieldset>
+      <label class="toggle-row">Mostrar texto legal<input type="checkbox" name="showLegal" ${offer.showLegal ? "checked" : ""}></label>
+      <div data-pm-legal>
+        <label class="field"><span>Texto legal</span><textarea name="offerLegal">${h(offer.offerLegal)}</textarea></label>
+      </div>`;
     S.modal = {type:"paid-slot-editor"};
     openModal(`<div class="pm2-product-modal">
       <header class="modal-header"><div><h2 id="modal-title">Editar produto ${index+1}</h2><p>SKU ${h(product.sku)} · Informações vinculadas aos três formatos.</p></div><button type="button" class="icon-btn" data-action="close-modal" aria-label="Fechar">${ico("x")}</button></header>
@@ -1085,9 +1087,17 @@ window.PaidMedia = (() => {
           <div id="pm-product-error" class="pm2-product-error" role="status" aria-live="polite"></div>
         </div></div><footer class="modal-footer"><button type="button" class="btn pm2-danger" data-pm="clear-slot" data-index="${index}">${ico("trash-2")}Remover</button><button type="button" class="btn" data-pm="replace-slot" data-index="${index}">${ico("replace")}Trocar produto</button><button type="submit" class="btn primary">Salvar alterações</button></footer></form></div>`);
     const form = $("#pm-slot-editor"), host = $("#pm-product-preview"), error = $("#pm-product-error");
-    const modelSelect = form.elements.offerModel;
+    const { offerModel: modelSelect, showLegal, offerLegal } = form.elements;
     // Preserve os valores digitados ao alternar, validando só o modelo visível.
     const syncOfferFields = () => {
+      if (modelSelect.value !== offer.model) {
+        offer.showLegal = showLegal.checked;
+        offer.offerLegal = offerLegal.value;
+        switchOfferModel(offer, modelSelect.value);
+        showLegal.checked = offer.showLegal;
+        offerLegal.value = offer.offerLegal;
+      }
+      form.querySelector("[data-pm-legal]").hidden = !showLegal.checked;
       for (const section of form.querySelectorAll("[data-offer-model]")) {
         const inactive = section.dataset.offerModel !== modelSelect.value;
         section.hidden = inactive;
@@ -1105,12 +1115,14 @@ window.PaidMedia = (() => {
         ...product,
         name: String(data.get("name") || "").trim(),
         showClub: data.has("showClub"),
+        showLegal: data.has("showLegal"),
+        offerLegal: data.get("offerLegal").trim(),
+        legalByModel: offer.legalByModel,
       };
       if (model === "takePay") {
         next.offerKind = "takePay";
         next.takeQty = Number(data.get("takeQty"));
         next.payQty = Number(data.get("payQty"));
-        next.offerLegal = data.get("offerLegal").trim();
         if (!Number.isInteger(next.takeQty) || !Number.isInteger(next.payQty) ||
             next.payQty < 1 || next.takeQty <= next.payQty)
           throw Error("Use quantidades inteiras. Leve deve ser maior que Pague.");
@@ -1154,7 +1166,7 @@ window.PaidMedia = (() => {
       clearTimeout(timer); timer = setTimeout(preview,180);
     });
     form.addEventListener("change", async (event) => {
-      if (event.target === modelSelect) syncOfferFields();
+      if (event.target === modelSelect || event.target === showLegal) syncOfferFields();
       const source = form.elements.imageSource.value;
       form.querySelector("[data-pm-image-upload]").hidden = source !== "upload";
       form.querySelector("[data-pm-image-url]").hidden = source !== "url";
