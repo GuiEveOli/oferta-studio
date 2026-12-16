@@ -924,8 +924,18 @@ function editorFormatKey(format) {
   return bannerPresets().formats[format]?.responsiveGroup || format || "vertical";
 }
 
+// Os modelos das pranchetas contêm apenas objetos, arrays e valores simples.
+// Copie a geometria editável sem serializar novamente as strings de imagem.
+function copyBoardData(value) {
+  if (Array.isArray(value)) return value.map(copyBoardData);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, copyBoardData(item)]),
+  );
+}
+
 function captureResponsiveLayout(b) {
-  return structuredClone(Object.fromEntries(
+  return copyBoardData(Object.fromEntries(
     RESPONSIVE_LAYOUT_FIELDS.map((key) => [key, b[key]]),
   ));
 }
@@ -1030,7 +1040,7 @@ function switchResponsiveVersion(format) {
   stage?.getActiveObject?.()?.exitEditing?.();
   initializeResponsiveBoard(b);
   spacingRequests.set(b, (spacingRequests.get(b) || 0) + 1);
-  const next = structuredClone(b.responsiveVersions[format]);
+  const next = copyBoardData(b.responsiveVersions[format]);
   Object.assign(b, next, { format, preview: null });
   S.format = format;
   S.zoom = 0;
@@ -1038,30 +1048,40 @@ function switchResponsiveVersion(format) {
   render();
 }
 
-function siteExportBoards(selected, clusters = new Set()) {
-  return selected.flatMap((source) => {
-    const board = structuredClone(source);
-    board.exportNumber = S.boards.indexOf(source) + 1;
-    const variants = [board];
-    const added = new Set([board.product.cluster]);
+function siteExportPlan(selected, clusters = new Set()) {
+  const jobs = [];
+  for (const source of selected) {
+    const number = S.boards.indexOf(source) + 1;
+    jobs.push({ source, number });
+    if (!clusters.size) continue;
+    const added = new Set([source.product.cluster]);
     for (const offer of otherClusterPrices(source)) {
       if (!clusters.has(offer.cluster) || added.has(offer.cluster)) continue;
       added.add(offer.cluster);
-      const variant = structuredClone(board);
-      applyClusterOffer(variant, offer);
-      variant.product.id = offer.id;
-      variants.push(variant);
+      jobs.push({ source, number, offer });
     }
-    return variants.flatMap((variant) => {
-      if (!responsiveFormats(variant).length) return [variant];
-      initializeResponsiveBoard(variant);
-      return responsiveFormats(variant).map((format) => ({
-        ...variant,
-        ...variant.responsiveVersions[format],
-        format,
-      }));
-    });
-  });
+  }
+  return jobs;
+}
+
+// Materialize apenas a variante que será renderizada neste momento.
+function* siteExportBoards(jobs) {
+  for (const { source, number, offer } of jobs) {
+    const board = copyBoardData({ ...source, preview: null, exportNumber: number });
+    if (offer) {
+      applyClusterOffer(board, offer);
+      board.product.id = offer.id;
+    }
+    const formats = responsiveFormats(board);
+    if (!formats.length) {
+      yield board;
+      continue;
+    }
+    initializeResponsiveBoard(board);
+    for (const format of formats) {
+      yield { ...board, ...board.responsiveVersions[format], format };
+    }
+  }
 }
 
 function makeBoard(p) {
@@ -1087,24 +1107,21 @@ function makeBoard(p) {
 function current() {
   return S.boards[S.active];
 }
+function historyEntry(b) {
+  synchronizeResponsiveBoard(b);
+  return copyBoardData({
+    format: b.format || "vertical",
+    responsiveVersions: b.responsiveVersions,
+    product: b.product,
+    offer: b.offer,
+    ...Object.fromEntries(RESPONSIVE_LAYOUT_FIELDS.map((key) => [key, b[key]])),
+  });
+}
+
 function snapshot(b = current()) {
   if (!b) return;
-  synchronizeResponsiveBoard(b);
   const a = S.history.get(b.id) || [];
-  a.push(
-    JSON.stringify({
-      format: b.format || "vertical",
-      responsiveVersions: b.responsiveVersions,
-      product: b.product,
-      theme: b.theme,
-      nodes: b.nodes,
-      offer: b.offer,
-      offerDrafts: b.offerDrafts,
-      imageSpacing: b.imageSpacing,
-      imageScale: b.imageScale,
-      imageLayout: b.imageLayout,
-    }),
-  );
+  a.push(historyEntry(b));
   if (a.length > 40) a.shift();
   S.history.set(b.id, a);
   S.future.set(b.id, []);
@@ -1117,26 +1134,12 @@ function historyGo(direction) {
     to = direction === "undo" ? S.future : S.history;
   const a = from.get(b.id) || [];
   if (!a.length) return;
-  synchronizeResponsiveBoard(b);
   const dest = to.get(b.id) || [];
-  dest.push(
-    JSON.stringify({
-      format: b.format || "vertical",
-      responsiveVersions: b.responsiveVersions,
-      product: b.product,
-      theme: b.theme,
-      nodes: b.nodes,
-      offer: b.offer,
-      offerDrafts: b.offerDrafts,
-      imageSpacing: b.imageSpacing,
-      imageScale: b.imageScale,
-      imageLayout: b.imageLayout,
-    }),
-  );
+  dest.push(historyEntry(b));
   to.set(b.id, dest);
   const previousFormat = b.format || "vertical";
   delete b.responsiveVersions;
-  Object.assign(b, JSON.parse(a.pop()));
+  Object.assign(b, a.pop());
   b.preview = null;
   clearModelSelection();
 
@@ -1850,9 +1853,19 @@ function fitImage(img, w, h) {
   const s = Math.min(w / img.naturalWidth, h / img.naturalHeight);
   return { width: img.naturalWidth * s, height: img.naturalHeight * s };
 }
+// Limite aproximado de pixels decodificados. A prancheta ativa mantém suas
+// próprias referências mesmo se um item sair do cache.
+const IMAGE_CACHE_BYTES = 96 * 1024 * 1024;
+let cachedImageBytes = 0;
+
 function loadImage(src) {
   if (!src) return Promise.reject(new Error("Imagem não informada"));
-  if (S.imageCache.has(src)) return S.imageCache.get(src);
+  const cached = S.imageCache.get(src);
+  if (cached) {
+    S.imageCache.delete(src);
+    S.imageCache.set(src, cached);
+    return cached.promise;
+  }
   const promise = new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -1870,8 +1883,18 @@ function loadImage(src) {
     };
     img.src = imageSrc(src);
   });
-  S.imageCache.set(src, promise);
-  promise.catch(() => S.imageCache.delete(src));
+  const entry = { promise, bytes: 0 };
+  S.imageCache.set(src, entry);
+  promise.then((image) => {
+    entry.bytes = Math.max(1, image.naturalWidth * image.naturalHeight * 4);
+    cachedImageBytes += entry.bytes;
+    for (const [key, item] of S.imageCache) {
+      if (cachedImageBytes <= IMAGE_CACHE_BYTES && S.imageCache.size <= 64) break;
+      if (!item.bytes) continue;
+      cachedImageBytes -= item.bytes;
+      S.imageCache.delete(key);
+    }
+  }, () => S.imageCache.delete(src));
   return promise;
 }
 // Fabric.js owns rendering and controls; board models remain independent of the canvas.
@@ -3670,10 +3693,11 @@ function replaceProduct(p) {
 async function openExport() {
   updatePreview();
   S.exportSelected = new Set(S.boards.map((b) => b.id));
-  S.modal = { type: "export", clusters: new Set() };
+  const modal = { type: "export", clusters: new Set() };
+  S.modal = modal;
   renderExport();
   for (const b of S.boards) {
-    if (S.modal?.type !== "export") break;
+    if (S.modal !== modal || S.exporting) break;
     await generatePreview(b);
     const img = $("#export-preview-" + b.id);
     if (img) img.src = b.preview;
@@ -4015,7 +4039,7 @@ function writeSiteProject(zip, files) {
     const products = new Map();
     return { version: 1, workspace: "site", brand, title,
       boards: Array.from(boards.values(), (source) => {
-        const board = structuredClone(source);
+        const board = { ...source, product: { ...source.product } };
         if (ids.has(board.id)) board.id = uid();
         ids.add(board.id);
         // Uma troca manual de cluster pode manter o ID original do produto.
@@ -4029,7 +4053,74 @@ function writeSiteProject(zip, files) {
     };
   });
   const project = projects.length === 1 ? projects[0] : { version: 2, workspace: "site", projects };
-  zip.file("Site (Editável).json", JSON.stringify(project));
+  zip.file("Site (Editável).json", serializeSiteProject(project));
+}
+
+// As versões por capa, Desktop e Mobile podem compartilhar as mesmas imagens.
+// A versão 3 guarda cada arquivo incorporado uma única vez no próprio JSON.
+function serializeSiteProject(project) {
+  const images = new Map();
+  const metadata = JSON.stringify(project, (key, value) => {
+    if (typeof value !== "string" || !value.startsWith("data:image/")) return value;
+    if (!images.has(value)) images.set(value, images.size);
+    return { siteImage: images.get(value) };
+  });
+  if (!images.size) return metadata;
+  const parts = ['{"version":3,"workspace":"site","project":', metadata, ',"images":['];
+  for (const [image, index] of images) {
+    if (index) parts.push(",");
+    parts.push(new Blob([JSON.stringify(image)]));
+  }
+  parts.push("]}");
+  return new Blob(parts, { type: "application/json" });
+}
+
+function unpackSiteProject(data) {
+  if (data?.workspace !== "site" || data.version !== 3) return data;
+  const { images, project } = data;
+  if (!Array.isArray(images) || project?.workspace !== "site" ||
+      !images.every(image => typeof image === "string" && image.startsWith("data:image/"))) {
+    throw new Error("O arquivo de projeto é inválido ou incompatível.");
+  }
+  function restore(value) {
+    if (!value || typeof value !== "object") return value;
+    if (Object.hasOwn(value, "siteImage") && Object.keys(value).length === 1) {
+      const index = value.siteImage;
+      if (!Number.isInteger(index) || index < 0 || index >= images.length)
+        throw new Error("Imagem ausente no projeto editável.");
+      return images[index];
+    }
+    for (const key of Object.keys(value)) value[key] = restore(value[key]);
+    return value;
+  }
+  return restore(project);
+}
+
+// Receba o ZIP em blocos para evitar um segundo buffer do tamanho do lote.
+function buildDownloadZip(zip) {
+  return new Promise((resolve, reject) => {
+    const parts = [];
+    const stream = zip.generateInternalStream({
+      type: "uint8array", compression: "STORE", streamFiles: true,
+    });
+    let chunks = [];
+    let bytes = 0;
+    stream.on("data", (chunk) => {
+      chunks.push(chunk);
+      bytes += chunk.byteLength;
+      if (bytes >= 1024 * 1024) {
+        parts.push(new Blob(chunks));
+        chunks = [];
+        bytes = 0;
+      }
+    });
+    stream.on("error", reject);
+    stream.on("end", () => {
+      if (chunks.length) parts.push(new Blob(chunks));
+      resolve(new Blob(parts, { type: "application/zip" }));
+    });
+    stream.resume();
+  });
 }
 
 async function saveDownloadQueue(button) {
@@ -4067,10 +4158,7 @@ async function saveDownloadQueue(button) {
       zip.file(`${directory}/${file.filename}`, file.data);
     }
 
-    const blob = await zip.generateAsync({
-      type: "blob",
-      compression: "STORE",
-    });
+    const blob = await buildDownloadZip(zip);
     download(blob, "Criativos.zip");
   } catch (error) {
     toast("Não foi possível gerar o ZIP: " + error.message);
@@ -4141,10 +4229,7 @@ async function downloadExportFiles(files) {
     zip.file(path, entry.data);
   }
 
-  const blob = await zip.generateAsync({
-    type: "blob",
-    compression: "STORE",
-  });
+  const blob = await buildDownloadZip(zip);
 
   download(
     blob,
@@ -4177,9 +4262,10 @@ async function doExport(destination = "queue") {
   let done = 0;
   try {
     const selected = S.boards.filter((b) => S.exportSelected.has(b.id));
-    const boards = siteExportBoards(selected, S.modal.clusters);
+    const jobs = siteExportPlan(selected, S.modal.clusters);
+    const total = jobs.reduce((sum, job) => sum + (responsiveFormats(job.source).length || 1), 0);
     await document.fonts.ready;
-    for (const b of boards) {
+    for (const b of siteExportBoards(jobs)) {
       const container = document.createElement("div");
       container.style.cssText = "position:fixed;left:-10000px;top:0";
       document.body.append(container);
@@ -4189,7 +4275,7 @@ async function doExport(destination = "queue") {
         await r.ready;
         if (r.failed.length)
           throw new Error("Não carregou: " + r.failed.join(", "));
-        const canvas = r.stage.toCanvasElement(1);
+        const canvas = r.stage.getElement();
         const blob = await new Promise((resolve) =>
           canvas.toBlob(resolve, type, S.exportQuality),
         );
@@ -4212,7 +4298,7 @@ async function doExport(destination = "queue") {
         }
         done++;
         $("#export-progress").innerHTML =
-          `<div class="export-progress"><div style="width:${((done + errors.length) / boards.length) * 100}%"></div></div><p class="hint">${done + errors.length} de ${boards.length} processados</p>`;
+          `<div class="export-progress"><div style="width:${((done + errors.length) / total) * 100}%"></div></div><p class="hint">${done + errors.length} de ${total} processados</p>`;
       } catch (e) {
         errors.push(b.product.name + ": " + e.message);
       } finally {
@@ -4279,7 +4365,8 @@ async function openSavedProject(file) {
       projectText = await entry.async('string');
     }
 
-    const project = JSON.parse(projectText.replace(/^\uFEFF/, ''));
+    const project = unpackSiteProject(JSON.parse(projectText.replace(/^\uFEFF/, '')));
+    projectText = null;
     if (project?.workspace === 'paid') {
       window.PaidMedia.openProject(project);
       return;
