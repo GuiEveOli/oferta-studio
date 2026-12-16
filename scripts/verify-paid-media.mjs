@@ -46,5 +46,26 @@ for(const [f,expected] of Object.entries({feed:[510,98,516,888],stories:[496,514
  const other=JSON.stringify(special.boards[f==='feed'?'stories':'feed']);assert.ok(L.apply(C.formats[f],board,3,{x:frame.x-10,scale:80}));assert.equal(L.frame(C.formats[f],board).width,frame.width*.8);assert.equal(JSON.stringify(special.boards[f==='feed'?'stories':'feed']),other);
  delete board.layout;assert.equal(L.frame(C.formats[f],board).width,expected[2]);
 }
-assert.equal(JSON.stringify(C.formats.feed),baseFeed);assert.equal(L.frame(C.formats.feed,P.packs[2].boards.feed).direction,'row');assert.equal(L.frame(C.formats.landscape,special.boards.landscape).x,619);
+assert.equal(JSON.stringify(C.formats.feed),baseFeed);assert.equal(L.frame(C.formats.feed,P.packs[2].boards.feed).direction,'row');assert.equal(L.frame(C.formats.landscape,special.boards.landscape).x,C.packFormats[special.id].landscape.panel.x);
 console.log('Pack 2 presets verified: reference panel positions, three vertical slots, white panel, product placement, independent scale edits, reset and unchanged other packs/formats.');
+
+// Alterar a mecânica atualiza a oferta em cada formato sem perder o ajuste local.
+const adjusted = special.boards.stories.nodes.find(n => n.role === 'price');
+adjusted.x = 685;
+for (const [product, expected, legal] of [
+  [{...club, offerKind:'percentage', percentage:35, upTo:true}, 'Com até 35% OFF'],
+  [{...take, offerLegal:'Válido hoje'}, 'LEVE 3\nPAGUE 2', 'Válido hoje'],
+  [{...normal, offerKind:'percentage', percentage:0}, '0% OFF'],
+  [normal, vm.runInContext('money(12.99)', ctx)],
+]) {
+  special.slots[0] = product;
+  PM.refreshSlot(special, 0);
+  for (const board of Object.values(special.boards)) {
+    const nodes = board.nodes.filter(n => n.slot === 0);
+    assert.equal(nodes.find(n => n.role === 'price').text, expected);
+    assert.equal(nodes.find(n => n.role === 'legal')?.text, legal);
+    assert.equal(nodes.some(n => n.role === 'badge'), product.showClub);
+  }
+  assert.equal(special.boards.stories.nodes.find(n => n.role === 'price').x, 685);
+}
+console.log('Troca de mecânica nos três formatos, selo independente e texto legal verificados.');

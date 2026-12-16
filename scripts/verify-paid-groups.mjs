@@ -163,6 +163,10 @@ click("new-group"); click("create-group");
 assert.equal(P.groups.length,3);
 assert.ok(P.packs.every(pack=>pack.slots.every(slot=>slot === null)));
 editable.checked = true;
+const savedPack = P.groups[1].packs[0];
+savedPack.slots[0] = {
+  ...savedPack.slots[0], offerKind: "percentage", percentage: 35, upTo: true, showClub: false,
+};
 select([1], [2]);
 click("export-selected",{destination:"queue"});
 await tick();
@@ -188,18 +192,26 @@ for (const week of [1,2,3]) {
   }
 }
 const studio = fs.readFileSync("public/studio.js", "utf8");
+vm.runInContext(studio.slice(studio.indexOf("function unpackSiteProject("), studio.indexOf("function buildDownloadZip(")), context);
 vm.runInContext(studio.slice(studio.indexOf("async function openSavedProject("), studio.indexOf("function showHelp(")), context);
 await context.openSavedProject({name:filename, text:async () => json});
 assert.equal(messages.at(-1),"Projeto de Mídia Paga aberto.");
 Zip.loadAsync = async files => ({
-  file: pattern => [...files].filter(([name]) => pattern.test(name)).map(([,data]) => ({async: async () => data})),
+  file: pattern => typeof pattern === "string"
+    ? files.has(pattern) ? {async: async () => files.get(pattern)} : null
+    : [...files].filter(([name]) => pattern.test(name)).map(([,data]) => ({async: async () => data})),
 });
 await context.openSavedProject(Object.assign(downloads.at(-1), {name:"campanha.zip"}));
 assert.equal(messages.at(-1),"Projeto de Mídia Paga aberto.");
 assert.equal(P.groups.length,2);
 assert.equal(P.groupIndex,1);
 assert.equal(P.groups[0].packs[0].boards.feed.layout.x,58);
-assert.equal(P.groups[0].packs[0].slots[0].name,"Produto");
+const restored = P.groups[0].packs[0].slots[0];
+assert.equal(restored.name,"Produto");
+assert.equal(restored.offerKind, "percentage");
+assert.equal(restored.percentage, 35);
+assert.equal(restored.upTo, true);
+assert.equal(restored.showClub, false);
 assert.throws(() => context.window.PaidMedia.openProject({...project,groups:[]}));
 assert.equal(P.groups.length,2);
 console.log("Grupos, fundos, seleção por canal, ZIP, fila e restauração do editável verificados.");

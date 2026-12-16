@@ -135,7 +135,8 @@ window.PaidMedia = (() => {
       badge.width = badge.height * C.badgeAspectRatio;
       nodes.push(badge);
     }
-    if (o.model === "takePay") nodes.push(node("legal", "text", OFFER_LEGAL));
+    if (o.model === "takePay")
+      nodes.push(node("legal", "text", product.offerLegal ?? OFFER_LEGAL));
     nodes.forEach((n) => {
       if (n.type === "text") {
         n.wrapWidth = n.width;
@@ -257,6 +258,7 @@ window.PaidMedia = (() => {
       .pm2-stagebar{margin-bottom:12px;font-size:13px}.pm2-stagebar span{font-size:11px;color:var(--pm-muted)}.pm2-boards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}.pm2-boards.single{grid-template-columns:minmax(0,1fr);max-width:850px;margin:auto}.pm2-format{min-width:0;border:1px solid var(--pm-border);border-radius:14px;padding:10px;background:#fff;box-shadow:0 3px 15px #10244b05}.pm2-format.active{border-color:#9bb5dc;box-shadow:0 0 0 2px #1238780b}.pm2-format-header{margin-bottom:10px}.pm2-format-header b{font-size:12px;display:block}.pm2-format-header small{font-size:10px;color:var(--pm-muted)}.pm2-format-header .icon-btn{width:28px;height:28px}.pm2-format .pm-artboard{position:relative;width:100%;overflow:hidden;border-radius:6px;max-width:100%;background:#f1f5f9}.pm2-format .canvas-container{max-width:none}.pm2-format .pm-slot-overlay{border:1px dashed #8fa9cc;border-radius:8px;background:#e9f0fcaa;color:#29456b;position:absolute;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:11px}.pm2-stagehint{font-size:11px;color:var(--pm-muted);margin:12px 0 0}
       .pm2-workspace .pm-properties{position:sticky;top:14px;width:auto;max-height:calc(100vh - 110px);overflow:auto;border:1px solid var(--pm-border);border-radius:14px;padding:15px;background:#fff}.pm2-inspector-heading{margin-bottom:14px}.pm2-inspector-heading h3{margin:0;font-size:14px}.pm2-workspace .pm-properties .field{margin-bottom:10px}.pm2-workspace .pm-properties details{border-top:1px solid #edf0f5;padding:10px 0;margin:0}.pm2-workspace .pm-properties summary{cursor:pointer;font-weight:600;font-size:12px;padding:4px 0}.pm2-workspace .pm-properties details>div{padding-top:12px}.pm2-workspace .pm-properties .hint{font-size:11px;line-height:1.6}.pm2-selection{padding:12px;background:#f6f8fc;border-radius:10px;margin-bottom:14px}.pm2-selection>b{font-size:12px;display:block;margin-bottom:12px}.pm2-empty-selection{padding:22px 12px;text-align:center;background:#f6f8fc;border-radius:10px;margin-bottom:12px;color:var(--pm-muted);font-size:12px;line-height:1.6}.pm2-empty-selection svg{display:block;width:24px;height:24px;margin:0 auto 10px}.pm2-layers{display:grid;gap:4px;max-height:220px;overflow:auto}.pm2-layers button{display:flex;align-items:center;gap:8px;border:0;border-radius:7px;text-align:left;padding:8px;background:#f8fafc;font-size:11px;cursor:pointer}.pm2-layers button.active{background:#e6eefb;color:#123878}.pm2-layers svg{width:14px;height:14px}.pm2-inspector-format{font-size:12px;margin-bottom:15px}
       .pm2-product-modal{max-width:100%}.pm2-product-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;padding:22px}.pm2-card-column{background:#f3f6fa;border:1px solid #e5eaf1;border-radius:14px;padding:16px;align-self:start;position:sticky;top:0}.pm2-card-column h3{margin:0 0 12px;font-size:13px}.pm2-live-card{width:100%;aspect-ratio:629/377;border-radius:10px;overflow:hidden;background:#fff;box-shadow:0 5px 18px #10244b0a}.pm2-card-note{font-size:11px;line-height:1.6;color:#64748b;margin:12px 0 0}.pm2-product-fields{min-width:0}.pm2-product-fields textarea{min-height:80px;resize:vertical}.pm2-image-options{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.pm2-image-options label{display:flex;gap:5px;align-items:center;font-size:12px;cursor:pointer}.pm2-image-options input{accent-color:#123878}.pm2-product-fields fieldset{border:1px solid #e5eaf1;border-radius:10px;padding:12px;margin:16px 0 0}.pm2-product-fields legend{font-size:12px;font-weight:600;padding:0 5px}.pm2-product-error{color:#b91c1c;font-size:12px;min-height:18px;margin-top:10px}.pm2-product-modal .modal-footer{flex-wrap:wrap}.pm2-product-modal .modal-footer .pm2-danger{color:#be123c;margin-right:auto}.pm2-export-options{display:grid;gap:12px}.pm2-export-summary{padding:14px;background:#f5f8fc;border-radius:10px;font-size:12px;line-height:1.7}
+      .pm2-product-fields fieldset[data-offer-model]{margin:0;padding:0;border:0;min-width:0}
       @media(min-width:1450px){.pm2-layout{grid-template-columns:minmax(0,1fr) 300px}.pm2-boards{gap:18px}}
       @media(max-width:1100px){.pm2-layout{grid-template-columns:minmax(0,1fr)}.pm2-workspace .pm-properties{position:static;max-height:none}.pm2-topbar{align-items:flex-start}.pm2-topbar h1{font-size:23px}}
       @media(max-width:700px){.pm2-topbar{flex-direction:column}.pm2-campaign-fields,.pm2-product-body{grid-template-columns:1fr}.pm2-boards{grid-template-columns:1fr}.pm2-format{max-width:440px;width:100%;margin:auto}.pm2-card-column{position:static}.pm2-top-actions{justify-content:flex-start}.pm2-products{grid-template-columns:1fr}.pm2-stagebar{flex-wrap:wrap}}
@@ -1049,11 +1051,28 @@ window.PaidMedia = (() => {
     ensureWorkspaceStyles();
     closeProductPreview();
     const offer = { ...initialOffer(product), upTo: product.upTo === true };
-    const fields = offer.model === "takePay"
-      ? `<div class="field-row">${dataField("Quantidade Leve",offer.takeQty,'name="takeQty" min="2" step="1" required')}${dataField("Quantidade Pague",offer.payQty,'name="payQty" min="1" step="1" required')}</div>`
-      : offer.model === "percentage"
-        ? `${dataField("Desconto (%)",offer.percentage,'name="percentage" min="0" max="100" step="1" required')}<label class="toggle-row">Mostrar “com até”<input type="checkbox" name="upTo" ${offer.upTo ? "checked" : ""}></label>`
-        : dataField("Preço (R$)",offer.price,'name="price" min="0" step="0.01" required');
+    const fields = `
+      <label class="field"><span>Tipo de oferta</span>
+        <select name="offerModel" aria-label="Tipo de oferta">
+          <option value="price">Preço</option>
+          <option value="percentage">Desconto (%)</option>
+          <option value="takePay">Pague e Leve</option>
+        </select>
+      </label>
+      <fieldset data-offer-model="price">
+        ${dataField("Preço (R$)", offer.price, 'name="price" min="0" step="0.01" required')}
+      </fieldset>
+      <fieldset data-offer-model="percentage">
+        ${dataField("Desconto (%)", offer.percentage, 'name="percentage" min="0" max="100" step="1" required')}
+        <label class="toggle-row">Mostrar “com até”<input type="checkbox" name="upTo" ${offer.upTo ? "checked" : ""}></label>
+      </fieldset>
+      <fieldset data-offer-model="takePay">
+        <div class="field-row">
+          ${dataField("Quantidade Leve", offer.takeQty, 'name="takeQty" min="2" step="1" required')}
+          ${dataField("Quantidade Pague", offer.payQty, 'name="payQty" min="1" step="1" required')}
+        </div>
+        <label class="field"><span>Texto legal</span><textarea name="offerLegal">${h(product.offerLegal ?? OFFER_LEGAL)}</textarea></label>
+      </fieldset>`;
     S.modal = {type:"paid-slot-editor"};
     openModal(`<div class="pm2-product-modal">
       <header class="modal-header"><div><h2 id="modal-title">Editar produto ${index+1}</h2><p>SKU ${h(product.sku)} · Informações vinculadas aos três formatos.</p></div><button type="button" class="icon-btn" data-action="close-modal" aria-label="Fechar">${ico("x")}</button></header>
@@ -1066,15 +1085,48 @@ window.PaidMedia = (() => {
           <div id="pm-product-error" class="pm2-product-error" role="status" aria-live="polite"></div>
         </div></div><footer class="modal-footer"><button type="button" class="btn pm2-danger" data-pm="clear-slot" data-index="${index}">${ico("trash-2")}Remover</button><button type="button" class="btn" data-pm="replace-slot" data-index="${index}">${ico("replace")}Trocar produto</button><button type="submit" class="btn primary">Salvar alterações</button></footer></form></div>`);
     const form = $("#pm-slot-editor"), host = $("#pm-product-preview"), error = $("#pm-product-error");
+    const modelSelect = form.elements.offerModel;
+    // Preserve os valores digitados ao alternar, validando só o modelo visível.
+    const syncOfferFields = () => {
+      for (const section of form.querySelectorAll("[data-offer-model]")) {
+        const inactive = section.dataset.offerModel !== modelSelect.value;
+        section.hidden = inactive;
+        section.disabled = inactive;
+      }
+    };
+    modelSelect.value = offer.model;
+    syncOfferFields();
+    window.refreshDropdowns?.();
     let timer, fileSource = "", fileToken = 0, submitting = false;
     const draft = () => {
       const data = new FormData(form);
-      const next = {...product,name:String(data.get("name") || "").trim(),showClub:data.has("showClub")};
-      if (offer.model === "takePay") {
-        next.takeQty = Number(data.get("takeQty")); next.payQty = Number(data.get("payQty"));
-      } else if (offer.model === "percentage") {
-        next.percentage = Number(data.get("percentage")); next.upTo = data.has("upTo");
-      } else next.price = Number(data.get("price"));
+      const model = data.get("offerModel");
+      const next = {
+        ...product,
+        name: String(data.get("name") || "").trim(),
+        showClub: data.has("showClub"),
+      };
+      if (model === "takePay") {
+        next.offerKind = "takePay";
+        next.takeQty = Number(data.get("takeQty"));
+        next.payQty = Number(data.get("payQty"));
+        next.offerLegal = data.get("offerLegal").trim();
+        if (!Number.isInteger(next.takeQty) || !Number.isInteger(next.payQty) ||
+            next.payQty < 1 || next.takeQty <= next.payQty)
+          throw Error("Use quantidades inteiras. Leve deve ser maior que Pague.");
+      } else if (model === "percentage") {
+        next.offerKind = "percentage";
+        next.percentage = Number(data.get("percentage"));
+        next.upTo = data.has("upTo");
+        if (!data.get("percentage") || !Number.isInteger(next.percentage) ||
+            next.percentage < 0 || next.percentage > 100)
+          throw Error("Informe um desconto inteiro entre 0% e 100%.");
+      } else {
+        next.offerKind = product.offerKind === "club" ? "club" : "normal";
+        next.price = Number(data.get("price"));
+        if (!data.get("price") || !Number.isFinite(next.price) || next.price < 0)
+          throw Error("Informe um preço válido.");
+      }
       const source = data.get("imageSource");
       if (source === "upload") {
         if (!fileSource) throw Error("Selecione um arquivo de imagem.");
@@ -1102,6 +1154,7 @@ window.PaidMedia = (() => {
       clearTimeout(timer); timer = setTimeout(preview,180);
     });
     form.addEventListener("change", async (event) => {
+      if (event.target === modelSelect) syncOfferFields();
       const source = form.elements.imageSource.value;
       form.querySelector("[data-pm-image-upload]").hidden = source !== "upload";
       form.querySelector("[data-pm-image-url]").hidden = source !== "url";
@@ -1126,12 +1179,6 @@ window.PaidMedia = (() => {
       try {
         const next = draft();
         if (!next.name) throw Error("Informe o nome do produto.");
-        if (offer.model === "takePay" && (!Number.isInteger(next.takeQty) || !Number.isInteger(next.payQty) || next.payQty < 1 || next.takeQty <= next.payQty))
-          throw Error("Use quantidades inteiras. Leve deve ser maior que Pague.");
-        if (offer.model === "percentage" && (!Number.isFinite(next.percentage) || next.percentage < 0 || next.percentage > 100))
-          throw Error("Informe uma porcentagem entre 0 e 100.");
-        if (offer.model === "price" && (!Number.isFinite(next.price) || next.price < 0))
-          throw Error("Informe um preço válido.");
         await loadImage(next.image);
         if (!form.isConnected || p.slots[index] !== product) return;
         assign(p,index,next);
