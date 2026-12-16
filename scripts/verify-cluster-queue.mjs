@@ -8,7 +8,7 @@ const zipScope = vm.createContext({ Blob, Uint8Array, ArrayBuffer, setImmediate,
 vm.runInContext(fs.readFileSync("public/vendor/jszip.min.js", "utf8"), zipScope);
 const JSZip = zipScope.JSZip;
 const context = vm.createContext({
-  JSZip, structuredClone, window: { addEventListener() {} },
+  JSZip, Blob, structuredClone, window: { addEventListener() {} },
   document: { querySelector: () => null, addEventListener() {} },
 });
 const run = source => vm.runInContext(source, context);

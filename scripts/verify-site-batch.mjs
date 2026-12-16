@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const context = vm.createContext({
-  assert, structuredClone, crypto: { randomUUID },
+  assert, Blob, structuredClone, crypto: { randomUUID },
   document: { querySelector: () => null, querySelectorAll: () => [], addEventListener() {} },
   window: { addEventListener() {} },
 });
@@ -22,7 +22,7 @@ await vm.runInContext(`(async () => {
   S.format = 'mini';
   S.boards = [responsive, makeBoard(missing)];
   const before = JSON.stringify(S.boards);
-  const boards = siteExportBoards(S.boards, new Set(['B']));
+  const boards = [...siteExportBoards(siteExportPlan(S.boards, new Set(['B'])))];
   assert.equal(boards.length, 5);
   assert.equal(JSON.stringify(S.boards), before);
   const variants = boards.filter(b => b.product.cluster === 'B');
@@ -57,5 +57,33 @@ await vm.runInContext(`(async () => {
   files.clear();
   writeSiteProject(zip, [{ data: 'imagem' }]);
   assert.equal(files.size, 0);
+
+  // O mesmo fundo aparece nas duas versões e nas duas capas.
+  const image = 'data:image/png;base64,' + 'A'.repeat(100000);
+  responsive.theme.backgroundImage = image;
+  responsive.responsiveVersions['promo-mobile'].theme.backgroundImage = image;
+  responsive.preview = 'somente-no-editor';
+  const plan = siteExportPlan([responsive], new Set(['B']));
+  const batch = [...siteExportBoards(plan)];
+  assert.equal(batch.length, 4);
+  assert.ok(batch.every(board => board.preview === null));
+  responsive.theme.backgroundImage = 'outro-fundo';
+  const entries = batch.map(board => ({editable:{board, title:'Campanha'}}));
+  writeSiteProject(zip, entries);
+  const packed = await files.get('Site (Editável).json').text();
+  assert.equal(JSON.parse(packed).images.length, 1);
+  assert.equal(packed.split(image).length, 2);
+  assert.ok(!packed.includes('somente-no-editor'));
+  S.boards = [];
+  await openSavedProject({name:'site.json', text: async () => packed});
+  assert.equal(S.boards.length, 2);
+  for (const board of S.boards) {
+    assert.equal(board.theme.backgroundImage, image);
+    for (const layout of Object.values(board.responsiveVersions))
+      assert.equal(layout.theme.backgroundImage, image);
+  }
+  const broken = JSON.parse(packed);
+  broken.images = [];
+  assert.throws(() => unpackSiteProject(broken), /Imagem ausente/);
 })()`, context);
 console.log('Exportação por cluster e reabertura do editável verificadas.');
