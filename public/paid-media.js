@@ -643,8 +643,8 @@ window.PaidMedia = (() => {
   async function setBackgroundFile(file, f, draft = null) {
     const p = pack(), board = (draft || p).boards[f];
     if (!board || !file || P.busy) return;
-    if (!file.type.startsWith("image/") || file.size > 15 * 1024 * 1024)
-      return toast("Escolha uma imagem de até 15 MB.");
+    if (!file.type.startsWith("image/") || file.size > 30 * 1024 * 1024)
+      return toast("Escolha uma imagem de até 30 MB.");
     const request = Symbol(), previous = board.image;
     backgroundReads.set(board, request);
     try {
@@ -994,8 +994,8 @@ window.PaidMedia = (() => {
     productPreviewCanvas = null;
   }
   function readImageFile(file) {
-    if (!file?.type.startsWith("image/") || file.size > 15 * 1024 * 1024)
-      return Promise.reject(Error("Selecione uma imagem de até 15 MB."));
+    if (!file?.type.startsWith("image/") || file.size > 30 * 1024 * 1024)
+      return Promise.reject(Error("Selecione uma imagem de até 30 MB."));
     return new Promise((resolve,reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
@@ -1061,7 +1061,7 @@ window.PaidMedia = (() => {
         <aside class="pm2-card-column"><h3>Prévia do card</h3><div id="pm-product-preview" class="pm2-live-card"></div><p class="pm2-card-note">Prévia do card padrão. Posições e estilos adaptados em cada formato são preservados ao salvar.</p></aside>
         <div class="pm2-product-fields"><label class="field"><span>Nome do produto</span><textarea name="name" maxlength="100" required>${h(product.name)}</textarea></label>${fields}<label class="toggle-row">Mostrar selo Clube K<input type="checkbox" name="showClub" ${offer.showClub ? "checked" : ""}></label>
           <fieldset><legend>Imagem do produto</legend><div class="pm2-image-options"><label><input type="radio" name="imageSource" value="current" checked>Atual</label><label><input type="radio" name="imageSource" value="upload">Arquivo</label><label><input type="radio" name="imageSource" value="url">URL</label></div>
-          <div data-pm-image-upload hidden><label class="field"><span>Enviar imagem</span><input type="file" name="image" accept="image/*"></label><p class="hint">PNG, JPG ou WEBP de até 15 MB.</p></div>
+          <div data-pm-image-upload hidden><label class="field"><span>Enviar imagem</span><input type="file" name="image" accept="image/*"></label><p class="hint">PNG, JPG ou WEBP de até 30 MB.</p></div>
           <div data-pm-image-url hidden><label class="field"><span>Link direto da imagem</span><input type="url" name="imageUrl" placeholder="https://site.com/produto.png"></label><p class="hint">O servidor da imagem precisa permitir o carregamento para exportação.</p></div></fieldset>
           <div id="pm-product-error" class="pm2-product-error" role="status" aria-live="polite"></div>
         </div></div><footer class="modal-footer"><button type="button" class="btn pm2-danger" data-pm="clear-slot" data-index="${index}">${ico("trash-2")}Remover</button><button type="button" class="btn" data-pm="replace-slot" data-index="${index}">${ico("replace")}Trocar produto</button><button type="submit" class="btn primary">Salvar alterações</button></footer></form></div>`);
@@ -1159,10 +1159,10 @@ window.PaidMedia = (() => {
   }
   async function readFile(file, kind) {
     if (!file) return;
-    if (file.size > (kind === "background" ? 15 : 25) * 1024 * 1024)
+    if (kind === "background") return setBackgroundFile(file, P.focus);
+    if (file.size > 25 * 1024 * 1024)
       return toast("Arquivo acima do limite.");
     try {
-      if (kind === "background") return setBackgroundFile(file, P.focus);
       if (!/\.(xlsx?|csv|tsv)$/i.test(file.name))
         throw Error("Escolha Excel ou CSV.");
       const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });

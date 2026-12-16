@@ -3534,7 +3534,7 @@ function renderImagePicker() {
                 `<button class="${m.tab === v ? "active" : ""}" data-action="picker-tab" data-tab="${v}">${l}</button>`,
             )
             .join("")}</div>`
-    }${m.tab === "products" ? `<label class="search">${ico("search")}<input id="picker-query" placeholder="Buscar produto por nome ou SKU" value="${h(m.query)}" aria-label="Buscar imagem de produto"></label><div class="picker-results" id="picker-results"></div>` : m.tab === "upload" ? `<div class="upload-image-zone">${ico("image-up")}<p>Envie uma imagem do seu computador.<br>PNG, JPG, WEBP, GIF, AVIF ou SVG · até 15 MB</p><button class="btn" data-action="upload-image">${ico("folder-open")}Escolher imagem</button></div>` : `<div class="url-entry"><label class="field"><span>Link direto da imagem</span><input type="url" id="image-url" placeholder="https://exemplo.com/produto.png"></label><button class="btn primary" data-action="use-image-url">${ico("link")}Usar esta imagem</button><p class="hint">Use uma URL pública que abra diretamente uma imagem.</p><div id="url-error" class="error"></div></div>`}</div><footer class="modal-footer"><small>${replace ? "Somente este criativo será atualizado." : "As outras imagens do criativo são mantidas."}</small><button class="btn small" data-action="close-modal">Cancelar</button></footer>`,
+    }${m.tab === "products" ? `<label class="search">${ico("search")}<input id="picker-query" placeholder="Buscar produto por nome ou SKU" value="${h(m.query)}" aria-label="Buscar imagem de produto"></label><div class="picker-results" id="picker-results"></div>` : m.tab === "upload" ? `<div class="upload-image-zone">${ico("image-up")}<p>Envie uma imagem do seu computador.<br>PNG, JPG, WEBP, GIF, AVIF ou SVG · até 30 MB</p><button class="btn" data-action="upload-image">${ico("folder-open")}Escolher imagem</button></div>` : `<div class="url-entry"><label class="field"><span>Link direto da imagem</span><input type="url" id="image-url" placeholder="https://exemplo.com/produto.png"></label><button class="btn primary" data-action="use-image-url">${ico("link")}Usar esta imagem</button><p class="hint">Use uma URL pública que abra diretamente uma imagem.</p><div id="url-error" class="error"></div></div>`}</div><footer class="modal-footer"><small>${replace ? "Somente este criativo será atualizado." : "As outras imagens do criativo são mantidas."}</small><button class="btn small" data-action="close-modal">Cancelar</button></footer>`,
     true,
   );
   if (m.tab === "products") updatePickerResults();
@@ -5357,8 +5357,8 @@ document.addEventListener("change", (e) => {
     el.value = "";
 
     if (!file) return;
-    if (file.size > 15 * 1024 * 1024) {
-      return toast("A imagem deve ter até 15 MB.");
+    if (file.size > 30 * 1024 * 1024) {
+      return toast("A imagem deve ter até 30 MB.");
     }
     if (!file.type.startsWith("image/")) {
       return toast("Selecione um arquivo de imagem.");
