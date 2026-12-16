@@ -19,12 +19,12 @@ export async function GET(request: Request) {
     let type = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     if (['png','jpeg','jpg','webp','gif'].includes(type)) type = 'image/' + (type==='jpg'?'jpeg':type);
     if (!['image/png','image/jpeg','image/webp','image/gif','image/avif','image/svg+xml'].includes(type)) return new Response('O endereço precisa apontar para uma imagem.', {status:415});
-    const max = 15 * 1024 * 1024;
-    if (Number(upstream.headers.get('content-length') || 0) > max) return new Response('Imagem maior que 15 MB.',{status:413});
+    const max = 30 * 1024 * 1024;
+    if (Number(upstream.headers.get('content-length') || 0) > max) return new Response('Imagem maior que 30 MB.',{status:413});
     const reader = upstream.body?.getReader();
     if (!reader) return new Response('Imagem vazia.',{status:502});
     const chunks: Uint8Array[] = []; let length = 0;
-    while (true) { const {done,value} = await reader.read(); if (done) break; length += value.byteLength; if (length>max) { await reader.cancel(); return new Response('Imagem maior que 15 MB.',{status:413}); } chunks.push(value); }
+    while (true) { const {done,value} = await reader.read(); if (done) break; length += value.byteLength; if (length>max) { await reader.cancel(); return new Response('Imagem maior que 30 MB.',{status:413}); } chunks.push(value); }
     const bytes = new Uint8Array(length); let offset = 0; for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; }
     return new Response(bytes, {headers:{'Content-Type':type,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}});
   } catch (error) { console.error('Image proxy:', error); return new Response('Não foi possível acessar esta imagem. Confira a URL ou envie o arquivo.', {status:400}); }
