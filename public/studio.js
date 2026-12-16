@@ -1038,17 +1038,29 @@ function switchResponsiveVersion(format) {
   render();
 }
 
-function siteExportBoards(selected) {
-  return selected.flatMap((b) => {
-    if (!responsiveFormats(b).length) return [b];
-    initializeResponsiveBoard(b);
-    return responsiveFormats(b).map((format) => ({
-      ...structuredClone(b),
-      ...structuredClone(b.responsiveVersions[format]),
-      format,
-      exportNumber: S.boards.indexOf(b) + 1,
-      preview: null,
-    }));
+function siteExportBoards(selected, clusters = new Set()) {
+  return selected.flatMap((source) => {
+    const board = structuredClone(source);
+    board.exportNumber = S.boards.indexOf(source) + 1;
+    const variants = [board];
+    const added = new Set([board.product.cluster]);
+    for (const offer of otherClusterPrices(source)) {
+      if (!clusters.has(offer.cluster) || added.has(offer.cluster)) continue;
+      added.add(offer.cluster);
+      const variant = structuredClone(board);
+      applyClusterOffer(variant, offer);
+      variant.product.id = offer.id;
+      variants.push(variant);
+    }
+    return variants.flatMap((variant) => {
+      if (!responsiveFormats(variant).length) return [variant];
+      initializeResponsiveBoard(variant);
+      return responsiveFormats(variant).map((format) => ({
+        ...variant,
+        ...variant.responsiveVersions[format],
+        format,
+      }));
+    });
   });
 }
 
@@ -3658,7 +3670,7 @@ function replaceProduct(p) {
 async function openExport() {
   updatePreview();
   S.exportSelected = new Set(S.boards.map((b) => b.id));
-  S.modal = { type: "export" };
+  S.modal = { type: "export", clusters: new Set() };
   renderExport();
   for (const b of S.boards) {
     if (S.modal?.type !== "export") break;
@@ -3669,6 +3681,14 @@ async function openExport() {
 }
 function renderExport() {
   const n = S.exportSelected.size;
+  const counts = new Map();
+  for (const board of S.boards.filter((b) => S.exportSelected.has(b.id))) {
+    const clusters = new Set(otherClusterPrices(board).map((offer) => offer.cluster));
+    clusters.delete(board.product.cluster);
+    for (const cluster of clusters) {
+      if (cluster) counts.set(cluster, (counts.get(cluster) || 0) + 1);
+    }
+  }
   openModal(
     `<header class="modal-header">
         <div>
@@ -3723,8 +3743,14 @@ ${S.exportFormat !== "png" ? `
 </label>
 </div>
 
+${counts.size ? `<fieldset><legend>Incluir versões de outros clusters</legend>
+  <p class="hint">O criativo atual também será exportado. Cada cluster inclui apenas os produtos com preço disponível.</p>
+  ${[...counts].map(([cluster, count]) => `<label class="toggle-row">
+    <span>${h(cluster)} · ${count} de ${n}</span>
+    <input type="checkbox" data-export-cluster="${h(cluster)}" ${S.modal.clusters.has(cluster) ? "checked" : ""}>
+  </label>`).join("")}</fieldset>` : ""}
 <p class="hint">
-  Banner Promoção incluem as duas versões na fila e no projeto editável.
+  Banner Promoção inclui as versões Desktop e Mobile.
 </p>
 
 <div class="export-grid">
@@ -3824,7 +3850,7 @@ function queueSegment(value, fallback) {
   return segment || fallback;
 }
 
-function enqueueDownload(media, format, cluster, filename, data, id) {
+function enqueueDownload(media, format, cluster, filename, data, id, editable) {
   const clusterName = String(cluster ?? "").trim();
   const shortCluster = clusterName.replace(/^super\s+koch\s*[-–—]\s*/i, "");
 
@@ -3853,7 +3879,7 @@ function enqueueDownload(media, format, cluster, filename, data, id) {
     path = `${folder}/${stem} (${number})${extension}`;
   }
 
-  downloadQueue.set(key, { path, data });
+  downloadQueue.set(key, { path, data, editable });
 }
 
 let queuePreviewUrl = "";
@@ -3899,7 +3925,8 @@ function openDownloadQueue() {
     groups.get(folder).push({ key, filename, isImage });
   }
 
-  const count = downloadQueue.size;
+  const hasSiteProject = [...downloadQueue.values()].some((file) => file.editable);
+  const count = downloadQueue.size + Number(hasSiteProject);
   const files = [...groups].map(([folder, items]) => `
     <section class="dq-group">
       <h3>${ico("folder")} <span>${h(folder.split("/").join(" › "))}</span></h3>
@@ -3941,7 +3968,7 @@ function openDownloadQueue() {
     <div class="modal-content dq-content">
       ${count ? `
         <div class="dq-grid">
-          <div class="dq-list">${files}</div>
+          <div class="dq-list">${hasSiteProject ? "<p>Site (Editável).json · Projeto dos criativos incluídos com editável</p>" : ""}${files}</div>
           <aside class="dq-preview">
             <h3>Prévia do criativo</h3>
             <div id="download-queue-preview" class="dq-preview-stage" aria-live="polite">
@@ -3970,6 +3997,41 @@ function openDownloadQueue() {
   restoreScroll();
 }
 
+function writeSiteProject(zip, files) {
+  const brands = new Map();
+  for (const { editable } of files) {
+    if (!editable) continue;
+    const { board, title } = editable;
+    if (!brands.has(board.brand)) brands.set(board.brand, { title, boards: new Map() });
+    // Desktop e Mobile compartilham as duas diagramações no mesmo criativo.
+    const family = bannerPresets(board.brand).formats[board.format]?.responsiveGroup || board.format;
+    const key = JSON.stringify([board.id, family, board.product.cluster]);
+    const boards = brands.get(board.brand).boards;
+    if (!boards.has(key)) boards.set(key, board);
+  }
+  if (!brands.size) return;
+  const projects = Array.from(brands, ([brand, { title, boards }]) => {
+    const ids = new Set();
+    const products = new Map();
+    return { version: 1, workspace: "site", brand, title,
+      boards: Array.from(boards.values(), (source) => {
+        const board = structuredClone(source);
+        if (ids.has(board.id)) board.id = uid();
+        ids.add(board.id);
+        // Uma troca manual de cluster pode manter o ID original do produto.
+        const identity = JSON.stringify([board.product.id, board.product.cluster, board.product.offerKind, board.product.price]);
+        if (!products.has(identity)) {
+          products.set(identity, [...products.values()].includes(board.product.id) ? uid() : board.product.id);
+        }
+        board.product.id = products.get(identity);
+        return board;
+      }),
+    };
+  });
+  const project = projects.length === 1 ? projects[0] : { version: 2, workspace: "site", projects };
+  zip.file("Site (Editável).json", JSON.stringify(project));
+}
+
 async function saveDownloadQueue(button) {
   if (downloadingQueue || !downloadQueue.size) return;
 
@@ -3980,6 +4042,7 @@ async function saveDownloadQueue(button) {
     const zip = new JSZip();
     const clustersByFormat = new Map();
 
+    writeSiteProject(zip, downloadQueue.values());
     const files = [...downloadQueue.values()].map(({ path, data }) => {
       const paidPath = window.PaidMedia?.queueExportPath?.(path);
       if (paidPath) return { paidPath, data };
@@ -4024,6 +4087,7 @@ async function downloadExportFiles(files) {
   const zip = new JSZip();
   const clustersByFormat = new Map();
 
+  writeSiteProject(zip, files);
   const entries = files.map((file) => {
     const media = queueSegment(file.media, "Site");
     const format = queueSegment(file.format, "Formato");
@@ -4101,47 +4165,19 @@ async function doExport(destination = "queue") {
 
   const directFiles = [];
 
-  // Direciona os arquivos para o download ou para a fila.
-  const addExportFile = (
-    media,
-    format,
-    cluster,
-    filename,
-    data,
-    id
-  ) => {
-    if (directDownload) {
-      directFiles.push({
-        media,
-        format,
-        cluster,
-        filename,
-        data,
-      });
-    } else {
-      enqueueDownload(
-        media,
-        format,
-        cluster,
-        filename,
-        data,
-        id
-      );
-    }
-  };
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span>Preparando…';
   $$("#modal-root select,#modal-root [data-action]").forEach(
     (e) => (e.disabled = true),
   );
-  const boards = siteExportBoards(S.boards.filter((b) => S.exportSelected.has(b.id))),
-    fmt = S.exportFormat,
+  const fmt = S.exportFormat,
     type = fmt === "jpg" ? "image/jpeg" : "image/" + fmt;
   const includeProject = S.includeEditableProject !== false;
-  const exportedBoards = [];
   const errors = [];
   let done = 0;
   try {
+    const selected = S.boards.filter((b) => S.exportSelected.has(b.id));
+    const boards = siteExportBoards(selected, S.modal.clusters);
     await document.fonts.ready;
     for (const b of boards) {
       const container = document.createElement("div");
@@ -4166,16 +4202,15 @@ async function doExport(destination = "queue") {
         const formatName =
           !b.format || b.format === "vertical" ? "Vertical" : boardFormat(b).name;
 
-        addExportFile(
-          "Site",
-          formatName,
-          b.product.cluster,
-          name,
-          blob,
-          `board:${b.id}`
-        );
+        const { preview, ...board } = b;
+        const editable = includeProject ? { board, title: S.title } : null;
+        const cluster = b.product.cluster;
+        if (directDownload) {
+          directFiles.push({ media: "Site", format: formatName, cluster, filename: name, data: blob, editable });
+        } else {
+          enqueueDownload("Site", formatName, cluster, name, blob, `board:${b.brand}:${b.id}`, editable);
+        }
         done++;
-        exportedBoards.push(b);
         $("#export-progress").innerHTML =
           `<div class="export-progress"><div style="width:${((done + errors.length) / boards.length) * 100}%"></div></div><p class="hint">${done + errors.length} de ${boards.length} processados</p>`;
       } catch (e) {
@@ -4185,44 +4220,6 @@ async function doExport(destination = "queue") {
         container.remove();
       }
     }
-    if (includeProject) {
-      const groups = new Map();
-
-      for (const board of exportedBoards) {
-        const format =
-          !board.format || board.format === "vertical"
-            ? "Vertical"
-            : boardFormat(board).name;
-
-        const cluster = board.product.cluster || "Sem cluster";
-        const key = JSON.stringify([format, cluster]);
-
-        if (!groups.has(key)) groups.set(key, { format, cluster, boards: [] });
-
-        const { preview, ...editableBoard } = board;
-        groups.get(key).boards.push(editableBoard);
-      }
-
-      for (const { format, cluster, boards } of groups.values()) {
-        const project = {
-          version: 1,
-          workspace: "site",
-          brand: S.brand,
-          title: S.title,
-          boards,
-        };
-
-        addExportFile(
-          "Site",
-          format,
-          cluster,
-          `${format} (Editável).json`,
-          JSON.stringify(project, null, 2),
-          JSON.stringify(["editable", S.brand, S.title, cluster, boards.map((b) => b.id).sort()]),
-        );
-      }
-    }
-
     if (directDownload && directFiles.length) {
       btn.innerHTML =
         '<span class="spinner"></span>Gerando ZIP…';
@@ -4271,6 +4268,7 @@ async function openSavedProject(file) {
       const zip = await JSZip.loadAsync(file);
 
       const entry =
+        zip.file("Site (Editável).json") ??
         zip.file(/^[^/]+ \(Editável\)\.json$/i)[0] ??
         zip.file('projeto.json');
 
@@ -4288,38 +4286,42 @@ async function openSavedProject(file) {
     }
     const validId = id => typeof id === 'string' && /^[\w-]+$/.test(id);
 
-    if (
-      project?.version !== 1 ||
-      project.workspace !== 'site' ||
-      !Object.hasOwn(window.OFFER_BRANDS, project.brand) ||
-      !Array.isArray(project.boards) ||
-      !project.boards.length ||
-      !project.boards.every(board =>
-        board &&
-        validId(board.id) &&
-        board.brand === project.brand &&
-        Object.hasOwn(FORMATS, board.format) &&
-        board.product &&
-        validId(board.product.id) &&
-        typeof board.product.name === 'string' &&
-        board.theme &&
-        Array.isArray(board.nodes) &&
-        board.nodes.every(node => node && validId(node.id))
-      )
-    ) {
+    const projects = project?.workspace === "site" && project.version === 2 ? project.projects : [project];
+    if (!Array.isArray(projects) || !projects.length || new Set(projects.map(p => p?.brand)).size !== projects.length)
       throw new Error('O arquivo de projeto é inválido ou incompatível.');
-    }
-    for (const board of project.boards) {
-      if (!board.responsiveVersions) continue;
-      const variants = responsiveFormats(board);
-      if (!variants.length || Object.entries(board.responsiveVersions).some(([id, layout]) =>
-        !variants.includes(id) || !layout?.theme || !Array.isArray(layout.nodes) ||
-        !layout.nodes.every((node) => node && validId(node.id))
-      )) throw new Error('As versões Desktop e Mobile do projeto são inválidas.');
+    for (const project of projects) {
+      if (
+        project?.version !== 1 ||
+        project.workspace !== 'site' ||
+        !Object.hasOwn(window.OFFER_BRANDS, project.brand) ||
+        !Array.isArray(project.boards) ||
+        !project.boards.length ||
+        !project.boards.every(board =>
+          board &&
+          validId(board.id) &&
+          board.brand === project.brand &&
+          Object.hasOwn(bannerPresets(project.brand).formats, board.format) &&
+          board.product &&
+          validId(board.product.id) &&
+          typeof board.product.name === 'string' &&
+          board.theme &&
+          Array.isArray(board.nodes) &&
+          board.nodes.every(node => node && validId(node.id))
+        )
+      ) {
+        throw new Error('O arquivo de projeto é inválido ou incompatível.');
+      }
+      for (const board of project.boards) {
+        if (!board.responsiveVersions) continue;
+        const variants = responsiveFormats(board);
+        if (!variants.length || Object.entries(board.responsiveVersions).some(([id, layout]) =>
+          !variants.includes(id) || !layout?.theme || !Array.isArray(layout.nodes) ||
+          !layout.nodes.every((node) => node && validId(node.id))
+        )) throw new Error('As versões Desktop e Mobile do projeto são inválidas.');
+      }
     }
 
-
-    const restore = () => {
+    const restoreBrand = (project) => {
       if (S.brand !== project.brand) {
         switchBrand(project.brand);
         if (S.brand !== project.brand) return;
@@ -4370,17 +4372,15 @@ async function openSavedProject(file) {
       clearModelSelection();
       S.view = 'editor';
       render();
+    };
+    const restore = () => {
+      for (const project of [...projects].reverse()) restoreBrand(project);
       toast('Projeto aberto.');
     };
-
-    const targetBoards = project.brand === S.brand
-      ? S.boards
-      : brandSessions.get(project.brand)?.boards;
-
-    if (targetBoards?.length) {
+    if (projects.some(p => (p.brand === S.brand ? S.boards : brandSessions.get(p.brand)?.boards)?.length)) {
       openConfirm(
         'Abrir projeto salvo?',
-        'O projeto substituirá os criativos abertos dessa bandeira.',
+        'O projeto substituirá os criativos abertos das bandeiras incluídas no arquivo.',
         restore
       );
     } else {
@@ -4604,6 +4604,29 @@ function openBulkClusterConfirmation(cluster) {
   `);
 }
 
+function applyClusterOffer(board, offer) {
+  // Mantém a identidade do produto, o nome e as imagens.
+  // Atualiza somente os dados referentes à nova oferta.
+  board.product.cluster = offer.cluster;
+  board.product.offerKind = offer.offerKind;
+
+  const mechanic = ensureOffer(board);
+  const priceNode = board.nodes.find((node) => node.role === "price");
+  const keepNodes = priceNode && mechanic.model === "price" && mechanic.showClub === (offer.offerKind === "club");
+  mechanic.model = "price";
+  mechanic.showClub = offer.offerKind === "club";
+
+  updateBoardPrice(board, offer.price);
+  if (keepNodes) priceNode.value = offer.price;
+  else syncOfferNodes(board);
+
+  // Replica os novos dados no par Desktop + Mobile,
+  // mantendo as posições próprias de cada versão.
+  synchronizeResponsiveBoard(board);
+
+  board.preview = null;
+}
+
 function applyBulkClusterPrices() {
   if (S.modal?.type !== "bulk-cluster-confirmation") return;
 
@@ -4626,23 +4649,7 @@ function applyBulkClusterPrices() {
 
     snapshot(board);
 
-    // Mantém a identidade do produto, o nome e as imagens.
-    // Atualiza somente os dados referentes à nova oferta.
-    board.product.cluster = offer.cluster;
-    board.product.offerKind = offer.offerKind;
-
-    const mechanic = ensureOffer(board);
-    mechanic.model = "price";
-    mechanic.showClub = offer.offerKind === "club";
-
-    updateBoardPrice(board, offer.price);
-    syncOfferNodes(board);
-
-    // Replica os novos dados no par Desktop + Mobile,
-    // mantendo as posições próprias de cada versão.
-    synchronizeResponsiveBoard(board);
-
-    board.preview = null;
+    applyClusterOffer(board, offer);
     updated++;
   }
 
@@ -5322,6 +5329,13 @@ document.addEventListener("change", (e) => {
     const file = el.files[0];
     el.value = "";
     if (file) openSavedProject(file);
+    return;
+  }
+
+  if (el.hasAttribute("data-export-cluster")) {
+    const cluster = el.dataset.exportCluster;
+    if (el.checked) S.modal.clusters.add(cluster);
+    else S.modal.clusters.delete(cluster);
     return;
   }
 
