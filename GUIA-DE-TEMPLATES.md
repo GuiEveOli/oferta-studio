@@ -5,11 +5,9 @@ Todos os presets editáveis ficam em **`public/presets.js`**. O editor, as prév
 | Seção em `OFERTA_PRESETS` | O que ajustar |
 | --- | --- |
 | `brands.superkoch` / `brands.komprao` | Cores, fontes, logos e módulos disponíveis |
-| `banners.shared.formats` | Dimensões e nomes dos formatos de Banners Site |
-| `banners.shared.layouts` | Posições, tamanhos e fontes dos elementos |
-| `banners.shared.productImages` | Áreas e posições das imagens por quantidade |
-| `banners.shared.backgroundPanels` | Painel de fundo do Panorâmico |
-| `banners.byBrand.superkoch` / `banners.byBrand.komprao` | Ajustes exclusivos de cada bandeira |
+| `window.registerSiteFormat` | Um bloco por formato no fim do arquivo, com dimensões, layout, imagens, cores e ajustes de bandeira |
+| `banners.defaultFormat` | Identificador do formato inicial |
+| `banners.shared.imageComposition` | Margens das composições de imagens dos banners |
 | `paidMedia.formats` | Painéis padrão de Feed, Stories e Horizontal |
 | `paidMedia.packs` | Quantidade inicial de produtos por conjunto |
 | `paidMedia.packFormats` | Posições exclusivas de um conjunto e formato |
@@ -19,7 +17,33 @@ Todos os presets editáveis ficam em **`public/presets.js`**. O editor, as prév
 
 ## Banners Site
 
-Em `banners.shared.layouts`, escolha `vertical`, `panoramic` ou `mini`, depois o elemento:
+### Criar um formato
+
+No final de `public/presets.js`, procure `COLE NOVOS FORMATOS DO SITE ABAIXO`. Cole um único bloco e use um `id` exclusivo. Este exemplo herda o Panorâmico e muda a altura, a posição do título e a largura do painel.
+
+```js
+window.registerSiteFormat({
+  id: "vitrine",
+  name: "Vitrine",
+  extends: "panoramic",
+  height: 760,
+  layout: { name: { y: 48 } },
+  backgroundPanel: { width: 950, height: 760 },
+  byBrand: {
+    komprao: { layout: { name: { y: 62 } } },
+  },
+});
+```
+
+- Declare a base antes do formato derivado. `extends` herda medidas, prévia, configurações de imagem, tema e ajustes de bandeira. O Email usa essa opção. Ajustar as dimensões da prancheta preserva as coordenadas em pixels.
+- Para restringir o novo formato a uma bandeira, use `brands: ["superkoch"]` ou `brands: ["komprao"]`. Um formato criado do zero fica disponível nas duas por padrão.
+- Para criar um layout independente, copie um bloco completo, como o Mini, e ajuste `id`, `name`, `width`, `height`, `layout` e `productImages`. A imagem do seletor vem de `preview`.
+- Para editar, altere o bloco existente. Mantenha o `id` para reabrir os editáveis antigos.
+- Desktop e Mobile usam o mesmo `responsiveGroup`, com um bloco por versão e `hidden: true` na versão secundária. Uma cópia por `extends` começa independente do grupo original.
+
+### Calibrar um formato
+
+No bloco do formato, ajuste a chave do elemento dentro de `layout`. Exemplo de campo de preço:
 
 ```js
 price: { x: 0, y: 267, width: 844, height: 253, fontSize: 300 }
@@ -38,23 +62,10 @@ Os campos usam pixels reais da exportação. `x` e `y` medem a distância do can
 | Botão e texto | `ctaBand` / `cta` |
 | Texto legal | `offerLegal` |
 
-### Ajustar apenas uma bandeira
-
-O padrão compartilhado evita repetir coordenadas. Em `banners.byBrand`, sobrescreva somente o que mudar:
-
-```js
-komprao: {
-  layouts: {
-    mini: { price: { y: 130, fontSize: 115 } },
-    panoramic: { name: { x: 50 } },
-  },
-  productImages: {
-    mini: { area: { x: 410 } },
-  },
-},
-```
-
-Os outros campos herdam de `shared`. Esse exemplo altera somente Komprão; SuperKoch mantém suas posições. Os arrays, como `byCount`, são substituídos integralmente.
+- `productImages.area` distribui o bloco de produtos automaticamente. `overlapStep` ajusta o avanço horizontal e `stagger` o desnível. Para indicar posições individuais, use `productImages.byCount` com listas de 1, 2 e 3 caixas, como no Vertical.
+- `backgroundPanel` define a forma de fundo e habilita a máscara de imagem. Use `null` para remover um painel herdado.
+- `theme` controla as cores, incluindo `ctaColor` e `ctaTextColor`. Use `ctaOnTop: true` para colocar o botão acima das outras camadas na criação.
+- `byBrand` tem prioridade sobre as configurações comuns. Ajuste apenas os campos necessários em `byBrand.komprao` ou `byBrand.superkoch`. As listas de posições são substituídas por inteiro.
 
 ## Mídia Paga
 

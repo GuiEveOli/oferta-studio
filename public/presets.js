@@ -1,8 +1,7 @@
 /* PRESETS DO OFERTA STUDIO — ÚNICO ARQUIVO DE CALIBRAÇÃO.
  * 1. brands: cores, fontes, logos e disponibilidade de cada bandeira.
- * 2. banners.shared: formatos, posições e imagens comuns aos Banners Site.
- * 3. banners.byBrand: sobrescritas por bandeira (mesmas chaves do shared).
- *    Ex.: komprao: {layouts: {mini: {price: {y: 130}}}}.
+ * 2. registerSiteFormat: um bloco por formato no fim deste arquivo.
+ * 3. byBrand: ajustes exclusivos dentro de cada formato.
  * 4. paidMedia: formatos, conjuntos, packFormats e geometria dos cards.
  * 5. imageLayouts: seis composições; slots são [x,y,largura,altura] de 0 a 1.
  * Coordenadas de painéis e elementos: pixels reais da exportação.
@@ -32,270 +31,15 @@ window.OFERTA_PRESETS = {
   { id: 'weekend', label: 'Final de Semana', background: '#0092de', backgroundEnd: '#0039d5' },
 ],
  banners: {
- shared: {
-    "backgroundPanels": {"panoramic": {"x": -40, "y": 0, "width": 920, "height": 720, "radius": 40, "outsideColor": "#f6f7f8"}},
-    "imageComposition": {"padding": 24, "paddingRatio": 0.08},
-    "formats": {
-    // Banner responsivo: calibre Desktop e Mobile separadamente aqui.
-      "promo-desk": {
-        "id": "promo-desk",
-        "name": "Banner Promoção- Desktop",
-        "cardName": "Banner Promoção",
-        "description": "Desktop 2412 × 300 · Mobile 686 × 240",
-        "width": 2412,
-        "height": 300,
-        "responsiveGroup": "site-responsive",
-        "variantLabel": "Desktop",
-        "preview": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20420%20160%22%3E%3Crect%20x%3D%228%22%20y%3D%2215%22%20width%3D%22404%22%20height%3D%2250%22%20rx%3D%226%22%20fill%3D%22%23123878%22%2F%3E%3Crect%20x%3D%22125%22%20y%3D%2290%22%20width%3D%22170%22%20height%3D%2260%22%20rx%3D%226%22%20fill%3D%22%230753dc%22%2F%3E%3C%2Fsvg%3E"
-      },
-      "promo-mobile": {
-        "id": "promo-mobile",
-        "name": "Banner Promoção - Mobile",
-        "width": 686,
-        "height": 240,
-        "responsiveGroup": "site-responsive",
-        "variantLabel": "Mobile",
-        "hidden": true,
-        "preview": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20420%20160%22%3E%3Crect%20x%3D%228%22%20y%3D%2215%22%20width%3D%22404%22%20height%3D%2250%22%20rx%3D%226%22%20fill%3D%22%23123878%22%2F%3E%3Crect%20x%3D%22125%22%20y%3D%2290%22%20width%3D%22170%22%20height%3D%2260%22%20rx%3D%226%22%20fill%3D%22%230753dc%22%2F%3E%3C%2Fsvg%3E"
-      },
-
-      "vertical": {"id": "vertical", "name": "Vertical", "width": 720, "height": 1281, "preview": "/assets/preset.jpg"},
-      "panoramic": {"id": "panoramic", "name": "Panorâmico", "width": 1512, "height": 720, "preview": "/assets/preset-panoramic.png"},
-      "mini": {"id": "mini", "name": "Mini", "width": 720, "height": 288, "preview": "/assets/preset-mini.png"}
-    },
-    "layouts": {
-    // Banner responsivo: calibre Desktop e Mobile separadamente aqui.
-      "promo-desk": {
-        "name": {
-          "x": 65,
-          "y": 40,
-          "width": 680,
-          "height": 115,
-          "fontSize": 49
-        },
-        "priceBand": {
-          "x": 790,
-          "y": 55,
-          "width": 595,
-          "height": 160,
-          "roundedCorners": "all",
-          "cornerRadius": 200
-        },
-        "price": {
-          "x": 800,
-          "y": 65,
-          "width": 570,
-          "height": 145,
-          "fontSize": 145
-        },
-        "offerHeadline": {
-          "x": 815,
-          "y": 65,
-          "width": 545,
-          "height": 140,
-          "fontSize": 65
-        },
-        "offerDiscount": {
-          "x": 800,
-          "y": 65,
-          "width": 570,
-          "height": 145,
-          "fontSize": 140
-        },
-        "clubBadge": {
-          "x": 880,
-          "y": 205,
-          "width": 410,
-          "height": 50
-        },
-        "ctaBand": {
-          "x": 2020,
-          "y": 100,
-          "width": 320,
-          "height": 90
-        },
-        "cta": {
-          "x": 2035,
-          "y": 115,
-          "width": 290,
-          "height": 60,
-          "fontSize": 44
-        },
-        "offerLegal": {
-          "x": 790,
-          "y": 265,
-          "width": 610,
-          "height": 24,
-          "fontSize": 16
-        }
-      },
-      "promo-mobile": {
-        "name": {
-          "x": 20,
-          "y": 15,
-          "width": 315,
-          "height": 62,
-          "fontSize": 25
-        },
-        "priceBand": {
-          "x": 0,
-          "y": 85,
-          "width": 345,
-          "height": 95,
-          "roundedCorners": "all",
-          "cornerRadius": 35
-        },
-        "price": {
-          "x": 5,
-          "y": 90,
-          "width": 330,
-          "height": 82,
-          "fontSize": 87
-        },
-        "offerHeadline": {
-          "x": 20,
-          "y": 90,
-          "width": 305,
-          "height": 80,
-          "fontSize": 38
-        },
-        "offerDiscount": {
-          "x": 5,
-          "y": 90,
-          "width": 330,
-          "height": 82,
-          "fontSize": 82
-        },
-        "clubBadge": {
-          "x": 40,
-          "y": 174,
-          "width": 270,
-          "height": 33
-        },
-        "ctaBand": {
-          "x": 425,
-          "y": 170,
-          "width": 235,
-          "height": 52
-        },
-        "cta": {
-          "x": 440,
-          "y": 181,
-          "width": 205,
-          "height": 32,
-          "fontSize": 27
-        },
-        "offerLegal": {
-          "x": 12,
-          "y": 218,
-          "width": 335,
-          "height": 17,
-          "fontSize": 10
-        }
-      },
-
-      "vertical": {
-        "name": {"x": 40, "y": 125, "width": 640, "height": 170, "fontSize": 56},
-        "priceBand": {"x": 0, "y": 319, "width": 710, "height": 211, "roundedCorners": "right", "cornerRadius": 200},
-        "price": {"x": 0, "y": 330, "width": 720, "height": 220, "fontSize": 218},
-        "offerHeadline": {"x": 0, "y": 330, "width": 720, "height": 169, "fontSize": 100},
-        "offerDiscount": {"x": 0, "y": 325, "width": 720, "height": 220, "fontSize": 218},
-        "clubBadge": {"x": 142, "y": 511, "width": 436, "height": 53},
-        "ctaBand": {"x": 96, "y": 1102, "width": 528, "height": 100},
-        "cta": {"x": 116, "y": 1119, "width": 488, "height": 69, "fontSize": 60},
-        "offerLegal": {"x": 30, "y": 1220, "width": 660, "height": 40, "fontSize": 26}
-      },
-      "panoramic": {
-        "name": {"x": 45, "y": 40, "width": 775, "height": 185, "fontSize": 65, "align": "center"},
-        "priceBand": {"x": 0, "y": 251, "width": 833, "height": 249},
-        "price": {"x": 0, "y": 267, "width": 844, "height": 253, "fontSize": 300},
-        "offerHeadline": {"x": 0, "y": 260, "width": 844, "height": 133, "fontSize": 110},
-        "offerDiscount": {"x": 0, "y": 257, "width": 828, "height": 273, "fontSize": 280},
-        "clubBadge": {"x": 167, "y": 476, "width": 508, "height": 62},
-        "ctaBand": {"x": 178, "y": 555, "width": 472, "height": 91},
-        "cta": {"x": 198, "y": 568, "width": 432, "height": 64, "fontSize": 57},
-        "offerLegal": {"x": 0, "y": 666, "width": 829, "height": 32, "fontSize": 23}
-      },
-      "mini": {
-        "name": {"x": 45, "y": 39, "width": 330, "height": 72, "fontSize": 29, "align": "left"},
-        "priceBand": {"x": 0, "y": 119, "width": 376, "height": 113},
-        "price": {"x": 45, "y": 125, "width": 369, "height": 115, "fontSize": 111, "align": "left"},
-        "offerHeadline": {"x": 25, "y": 125, "width": 325, "height": 83, "fontSize": 46},
-        "offerDiscount": {"x": 0, "y": 125, "width": 369, "height": 103, "fontSize": 105},
-        "clubBadge": {"x": 46, "y": 218, "width": 268, "height": 33},
-        "ctaBand": {"x": 458, "y": 118, "width": 236, "height": 55},
-        "cta": {"x": 474, "y": 130, "width": 204, "height": 35, "fontSize": 29},
-        "offerLegal": {"x": 14, "y": 264, "width": 380, "height": 18, "fontSize": 11}
-      }
-    },
-    "productImages": {
-    // Banner responsivo: calibre Desktop e Mobile separadamente aqui.
-      "promo-desk": {
-        "area": {
-          "x": 1440,
-          "y": 12,
-          "width": 530,
-          "height": 275
-        },
-        "overlapStep": 0.7,
-        "stagger": 0.04
-      },
-      "promo-mobile": {
-        "area": {
-          "x": 360,
-          "y": 8,
-          "width": 305,
-          "height": 155
-        },
-        "overlapStep": 0.7,
-        "stagger": 0.04
-      },
-
-      "vertical": {
-        "byCount": {
-          "1": [
-            {"x": 30, "y": 606, "width": 660, "height": 435}
-          ],
-          "2": [
-            {"x": 36, "y": 620, "width": 360, "height": 420},
-            {"x": 324, "y": 620, "width": 360, "height": 420}
-          ],
-          "3": [
-            {"x": 22, "y": 640, "width": 265, "height": 390},
-            {"x": 228, "y": 600, "width": 265, "height": 430},
-            {"x": 434, "y": 640, "width": 265, "height": 390}
-          ]
-        }
-      },
-      "panoramic": {
-        "area": {"x": 835, "y": 60, "width": 660, "height": 560},
-        "overlapStep": 0.7,
-        "stagger": 0.05
-      },
-      "mini": {
-        "area": {"x": 402, "y": 8, "width": 310, "height": 278},
-        "overlapStep": 0.7,
-        "stagger": 0.05
-      }
-    }
+  defaultFormat: "vertical",
+  shared: {
+    imageComposition: { padding: 24, paddingRatio: 0.08 },
+    formats: {}, layouts: {}, productImages: {}, backgroundPanels: {},
   },
- // Mude somente o campo desejado; os demais herdam de shared.
- byBrand: {
-   superkoch: {layouts: {}, productImages: {}},
-   komprao: {
-    layouts: {
-      vertical: {
-        priceBand: { y:330 },
-      },
-      panoramic: {
-        "name": {"y": 70},
-        "priceBand": {"y": 265},
-        "price": {"x": -63, "y": 245, "width": 992, "height": 297, "fontSize": 300}
-      },
-    }, 
-    productImages: {}
+  byBrand: {
+    superkoch: { formats: {}, layouts: {}, productImages: {}, backgroundPanels: {} },
+    komprao: { formats: {}, layouts: {}, productImages: {}, backgroundPanels: {} },
   },
- },
  },
  paidMedia: {
   themes: {
@@ -638,55 +382,285 @@ window.OFERTA_PRESETS = {
   ]
 };
 
-// Email: cópia do formato Panorâmico.
-{
-  const banners = window.OFERTA_PRESETS.banners;
-  const shared = banners.shared;
+window.OFFER_BRANDS = window.OFERTA_PRESETS.brands;
+window.OFFER_STYLE_PRESETS = window.OFERTA_PRESETS.styles;
+window.BANNER_TEMPLATE_PRESETS = window.OFERTA_PRESETS.banners.shared;
+window.PAID_MEDIA_PRESETS = window.OFERTA_PRESETS.paidMedia;
 
-  for (const section of [
-    "formats",
-    "layouts",
-    "productImages",
-    "backgroundPanels",
-  ]) {
-    if (shared[section]?.panoramic) {
-      shared[section].email = structuredClone(
-        shared[section].panoramic
-      );
+// Registro dos formatos do Site. Cada bloco alimenta as mesmas tabelas usadas
+// pelo editor, conversor, projetos salvos e exportação.
+{
+  const { banners, brands } = window.OFERTA_PRESETS;
+  const templates = new Map();
+
+  function merge(base, patch) {
+    const result = { ...base };
+    // Uma área automática substitui posições manuais herdadas e vice-versa.
+    if (patch.area && base?.byCount) delete result.byCount;
+    if (patch.byCount && base?.area) delete result.area;
+    for (const [key, value] of Object.entries(patch)) {
+      result[key] = value && typeof value === "object" && !Array.isArray(value)
+        ? merge(base?.[key], value)
+        : value;
+    }
+    return result;
+  }
+
+  function validBox(box) {
+    return box && [box.x, box.y, box.width, box.height].every(Number.isFinite)
+      && box.width > 0 && box.height > 0;
+  }
+
+  function validate(template) {
+    const { id, name, width, height, layout, productImages, backgroundPanel } = template;
+    if (typeof name !== "string" || !name.trim() ||
+        ![width, height].every(n => Number.isInteger(n) && n > 0))
+      throw Error(`Formato ${id} precisa de nome e dimensões válidas.`);
+    for (const role of ["name", "priceBand", "price", "offerHeadline", "offerDiscount",
+      "clubBadge", "ctaBand", "cta", "offerLegal"]) {
+      if (!validBox(layout?.[role])) throw Error(`Posição ou tamanho inválido em ${id}.layout.${role}.`);
+    }
+    if (backgroundPanel != null && !validBox(backgroundPanel))
+      throw Error(`Painel de fundo inválido em ${id}.`);
+    if (productImages?.byCount) {
+      for (const count of [1, 2, 3]) {
+        const boxes = productImages.byCount[count];
+        if (!Array.isArray(boxes) || boxes.length !== count || !boxes.every(validBox))
+          throw Error(`Defina ${count} posições em ${id}.productImages.byCount[${count}].`);
+      }
+    } else {
+      const { area, overlapStep = 0.7, stagger = 0 } = productImages ?? {};
+      if (!validBox(area) || !Number.isFinite(overlapStep) || overlapStep < 0 ||
+          !Number.isFinite(stagger) || stagger < 0 || stagger >= 1)
+        throw Error(`Área de imagens inválida em ${id}.`);
     }
   }
 
-  shared.formats.email.id = "email";
-  shared.formats.email.name = "Email";
+  function storeFormat(target, id, definition) {
+    const { layout, productImages, backgroundPanel, ...format } = definition;
+    if (Object.keys(format).length) target.formats[id] = format;
+    if (layout) target.layouts[id] = layout;
+    if (productImages) target.productImages[id] = productImages;
+    if (backgroundPanel !== undefined) target.backgroundPanels[id] = backgroundPanel;
+  }
 
-  // Copia também os ajustes específicos de cada bandeira.
-  for (const brand of Object.values(banners.byBrand)) {
-    for (const section of [
-      "formats",
-      "layouts",
-      "productImages",
-      "backgroundPanels",
-    ]) {
-      if (brand[section]?.panoramic) {
-        brand[section].email = structuredClone(
-          brand[section].panoramic
-        );
+  window.registerSiteFormat = function registerSiteFormat(definition) {
+    const { id, extends: parent, ...fields } = definition;
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9_-]*$/i.test(id) ||
+        Object.hasOwn(Object.prototype, id) || templates.has(id))
+      throw Error(`Identificador de formato inválido ou repetido: ${id}.`);
+    if (parent != null && !templates.has(parent)) throw Error(`Formato base desconhecido: ${parent}.`);
+
+    // Uma cópia de Desktop ou Mobile começa independente do par original.
+    const base = parent ? structuredClone(templates.get(parent)) : {};
+    for (const key of ["responsiveGroup", "variantLabel", "hidden", "cardName", "description"])
+      delete base[key];
+    const template = merge(base, { id, ...fields });
+    if (template.backgroundPanel) {
+      template.backgroundPanel = {
+        radius: 0, outsideColor: "#f6f7f8", ...template.backgroundPanel,
+      };
+    }
+    const { byBrand = {}, brands: enabled = Object.keys(brands), ...common } = template;
+    if (!Array.isArray(enabled) || !enabled.length ||
+        [...enabled, ...Object.keys(byBrand)].some(key => !Object.hasOwn(brands, key)))
+      throw Error(`Bandeira inválida no formato ${id}.`);
+    validate(common);
+    for (const patch of Object.values(byBrand)) {
+      if (Object.hasOwn(patch, "id") || Object.hasOwn(patch, "brands"))
+        throw Error(`Defina id e brands no nível principal de ${id}.`);
+      validate(merge(common, patch));
+    }
+
+    templates.set(id, template);
+    storeFormat(banners.shared, id, {
+      preview: "/assets/blank-preset.svg", ...common, brands: enabled,
+    });
+    for (const [brand, patch] of Object.entries(byBrand))
+      storeFormat(banners.byBrand[brand], id, patch);
+  };
+
+  window.resolveBannerPresets = function (brand = "superkoch") {
+    const result = merge(banners.shared, banners.byBrand[brand] ?? banners.byBrand.superkoch);
+    for (const [id, format] of Object.entries(result.formats)) {
+      if (!format.brands.includes(brand)) {
+        delete result.formats[id];
+        delete result.layouts[id];
+        delete result.productImages[id];
+        delete result.backgroundPanels[id];
       }
     }
-
-    if (brand.formats?.email) {
-      brand.formats.email.id = "email";
-      brand.formats.email.name = "Email";
-    }
-  }
+    return result;
+  };
 }
 
-// Resolução e aliases de compatibilidade. Os valores editáveis ficam acima.
-window.resolveBannerPresets = function(brand='superkoch') {
- const merge=(base,patch)=>{const out={...base};for(const [key,value] of Object.entries(patch||{}))out[key]=value&&typeof value==='object'&&!Array.isArray(value)?merge(base?.[key]||{},value):value;return out};
- return merge(window.OFERTA_PRESETS.banners.shared,window.OFERTA_PRESETS.banners.byBrand[brand]);
-};
-window.OFFER_BRANDS=window.OFERTA_PRESETS.brands;
-window.OFFER_STYLE_PRESETS=window.OFERTA_PRESETS.styles;
-window.BANNER_TEMPLATE_PRESETS=window.OFERTA_PRESETS.banners.shared;
-window.PAID_MEDIA_PRESETS=window.OFERTA_PRESETS.paidMedia;
+// FORMATOS DO SITE — edite o bloco do formato ou cadastre outro no final.
+// As medidas são em pixels. byBrand altera apenas os campos informados.
+
+window.registerSiteFormat({
+  id: "promo-desk",
+  name: "Banner Promoção- Desktop",
+  cardName: "Banner Promoção",
+  description: "Desktop 2412 × 300 · Mobile 686 × 240",
+  width: 2412,
+  height: 300,
+  responsiveGroup: "site-responsive",
+  variantLabel: "Desktop",
+  preview: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20420%20160%22%3E%3Crect%20x%3D%228%22%20y%3D%2215%22%20width%3D%22404%22%20height%3D%2250%22%20rx%3D%226%22%20fill%3D%22%23123878%22%2F%3E%3Crect%20x%3D%22125%22%20y%3D%2290%22%20width%3D%22170%22%20height%3D%2260%22%20rx%3D%226%22%20fill%3D%22%230753dc%22%2F%3E%3C%2Fsvg%3E",
+  ctaOnTop: true,
+  layout: {
+    name: {"x": 65, "y": 40, "width": 680, "height": 115, "fontSize": 49},
+    priceBand: {"x": 790, "y": 55, "width": 595, "height": 160, "roundedCorners": "all", "cornerRadius": 200},
+    price: {"x": 800, "y": 65, "width": 570, "height": 145, "fontSize": 145},
+    offerHeadline: {"x": 815, "y": 65, "width": 545, "height": 140, "fontSize": 65},
+    offerDiscount: {"x": 800, "y": 65, "width": 570, "height": 145, "fontSize": 140},
+    clubBadge: {"x": 880, "y": 205, "width": 410, "height": 50},
+    ctaBand: {"x": 2020, "y": 100, "width": 320, "height": 90},
+    cta: {"x": 2035, "y": 115, "width": 290, "height": 60, "fontSize": 44},
+    offerLegal: {"x": 790, "y": 265, "width": 610, "height": 24, "fontSize": 16},
+  },
+  productImages: {
+    area: {"x": 1440, "y": 12, "width": 530, "height": 275},
+    overlapStep: 0.7,
+    stagger: 0.04,
+  },
+});
+
+window.registerSiteFormat({
+  id: "promo-mobile",
+  name: "Banner Promoção - Mobile",
+  width: 686,
+  height: 240,
+  responsiveGroup: "site-responsive",
+  variantLabel: "Mobile",
+  hidden: true,
+  preview: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20420%20160%22%3E%3Crect%20x%3D%228%22%20y%3D%2215%22%20width%3D%22404%22%20height%3D%2250%22%20rx%3D%226%22%20fill%3D%22%23123878%22%2F%3E%3Crect%20x%3D%22125%22%20y%3D%2290%22%20width%3D%22170%22%20height%3D%2260%22%20rx%3D%226%22%20fill%3D%22%230753dc%22%2F%3E%3C%2Fsvg%3E",
+  ctaOnTop: true,
+  layout: {
+    name: {"x": 20, "y": 15, "width": 315, "height": 62, "fontSize": 25},
+    priceBand: {"x": 0, "y": 85, "width": 345, "height": 95, "roundedCorners": "all", "cornerRadius": 35},
+    price: {"x": 5, "y": 90, "width": 330, "height": 82, "fontSize": 87},
+    offerHeadline: {"x": 20, "y": 90, "width": 305, "height": 80, "fontSize": 38},
+    offerDiscount: {"x": 5, "y": 90, "width": 330, "height": 82, "fontSize": 82},
+    clubBadge: {"x": 40, "y": 174, "width": 270, "height": 33},
+    ctaBand: {"x": 425, "y": 170, "width": 235, "height": 52},
+    cta: {"x": 440, "y": 181, "width": 205, "height": 32, "fontSize": 27},
+    offerLegal: {"x": 12, "y": 218, "width": 335, "height": 17, "fontSize": 10},
+  },
+  productImages: {
+    area: {"x": 360, "y": 8, "width": 305, "height": 155},
+    overlapStep: 0.7,
+    stagger: 0.04,
+  },
+});
+
+window.registerSiteFormat({
+  id: "vertical",
+  name: "Vertical",
+  width: 720,
+  height: 1281,
+  preview: "/assets/preset.jpg",
+  layout: {
+    name: {"x": 40, "y": 125, "width": 640, "height": 170, "fontSize": 56, "align": "center", "shadowOffsetY": 4},
+    priceBand: {"x": 0, "y": 319, "width": 710, "height": 211, "roundedCorners": "right", "cornerRadius": 105},
+    price: {"x": 0, "y": 330, "width": 720, "height": 220, "fontSize": 218},
+    offerHeadline: {"x": 0, "y": 330, "width": 720, "height": 169, "fontSize": 100},
+    offerDiscount: {"x": 0, "y": 325, "width": 720, "height": 220, "fontSize": 218},
+    clubBadge: {"x": 142, "y": 511, "width": 436, "height": 53},
+    ctaBand: {"x": 96, "y": 1102, "width": 528, "height": 100},
+    cta: {"x": 116, "y": 1119, "width": 488, "height": 69, "fontSize": 60},
+    offerLegal: {"x": 30, "y": 1220, "width": 660, "height": 40, "fontSize": 26},
+  },
+  productImages: {
+    byCount: {
+      1: [
+        {"x": 30, "y": 606, "width": 660, "height": 435},
+      ],
+      2: [
+        {"x": 36, "y": 620, "width": 360, "height": 420},
+        {"x": 324, "y": 620, "width": 360, "height": 420},
+      ],
+      3: [
+        {"x": 22, "y": 640, "width": 265, "height": 390},
+        {"x": 228, "y": 600, "width": 265, "height": 430},
+        {"x": 434, "y": 640, "width": 265, "height": 390},
+      ],
+    },
+  },
+  byBrand: {
+    komprao: {
+      layout: {
+        priceBand: {"y": 330},
+      },
+    },
+  },
+});
+
+window.registerSiteFormat({
+  id: "panoramic",
+  name: "Panorâmico",
+  width: 1512,
+  height: 720,
+  preview: "/assets/preset-panoramic.png",
+  backgroundPanel: {"x": -40, "y": 0, "width": 920, "height": 720, "radius": 40, "outsideColor": "#f6f7f8"},
+  layout: {
+    name: {"x": 45, "y": 40, "width": 775, "height": 185, "fontSize": 65, "align": "center", "shadowBlur": 0, "shadowOffsetY": 0},
+    priceBand: {"x": 0, "y": 251, "width": 833, "height": 249},
+    price: {"x": 0, "y": 267, "width": 844, "height": 253, "fontSize": 300},
+    offerHeadline: {"x": 0, "y": 260, "width": 844, "height": 133, "fontSize": 110},
+    offerDiscount: {"x": 0, "y": 257, "width": 828, "height": 273, "fontSize": 280},
+    clubBadge: {"x": 167, "y": 476, "width": 508, "height": 62},
+    ctaBand: {"x": 178, "y": 555, "width": 472, "height": 91},
+    cta: {"x": 198, "y": 568, "width": 432, "height": 64, "fontSize": 57},
+    offerLegal: {"x": 0, "y": 666, "width": 829, "height": 32, "fontSize": 23},
+  },
+  productImages: {
+    area: {"x": 835, "y": 60, "width": 660, "height": 560},
+    overlapStep: 0.7,
+    stagger: 0.05,
+  },
+  byBrand: {
+    superkoch: { theme: { ctaColor: "#ffce00", ctaTextColor: "#ff0800" } },
+    komprao: {
+      layout: {
+        name: {"y": 70},
+        priceBand: {"y": 265},
+        price: {"x": -63, "y": 245, "width": 992, "height": 297, "fontSize": 300},
+      },
+    },
+  },
+});
+
+window.registerSiteFormat({
+  id: "mini",
+  name: "Mini",
+  width: 720,
+  height: 288,
+  preview: "/assets/preset-mini.png",
+  ctaOnTop: true,
+  layout: {
+    name: {"x": 45, "y": 39, "width": 330, "height": 72, "fontSize": 29, "align": "left"},
+    priceBand: {"x": 0, "y": 119, "width": 376, "height": 113},
+    price: {"x": 45, "y": 125, "width": 369, "height": 115, "fontSize": 111, "align": "left"},
+    offerHeadline: {"x": 25, "y": 125, "width": 325, "height": 83, "fontSize": 46},
+    offerDiscount: {"x": 0, "y": 125, "width": 369, "height": 103, "fontSize": 105},
+    clubBadge: {"x": 46, "y": 218, "width": 268, "height": 33},
+    ctaBand: {"x": 458, "y": 118, "width": 236, "height": 55},
+    cta: {"x": 474, "y": 130, "width": 204, "height": 35, "fontSize": 29},
+    offerLegal: {"x": 14, "y": 264, "width": 380, "height": 18, "fontSize": 11},
+  },
+  productImages: {
+    area: {"x": 402, "y": 8, "width": 310, "height": 278},
+    overlapStep: 0.7,
+    stagger: 0.05,
+  },
+});
+
+// Um formato derivado herda medidas, imagens, painel, tema e ajustes de bandeira.
+window.registerSiteFormat({
+  id: "email",
+  name: "Email",
+  extends: "panoramic",
+});
+
+// COLE NOVOS FORMATOS DO SITE ABAIXO
