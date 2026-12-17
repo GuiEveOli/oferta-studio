@@ -87,3 +87,116 @@ assert.equal(edited.window.resolveBannerPresets("komprao").layouts.panoramic.pri
 assert.equal(JSON.stringify(w.OFERTA_PRESETS), baseline);
 assert.equal(run("S.boards.length + S.history.size"), 0);
 console.log("Layout editor verified: preview parity, isolated drafts, validation and generated code.");
+
+// Um único bloco atende às duas bandeiras e guarda só as diferenças de cada mecânica.
+const koch = context.layoutDraft("mini", "superkoch", true);
+const komprao = context.layoutDraft("mini", "komprao", true);
+let both = koch.update(koch.definition, "identity", {
+  id: "variacoes", name: "Variações", brands: ["superkoch", "komprao"],
+});
+both = koch.update(both, "name", { x: 12 });
+both = koch.update(both, "priceBand", { y: 88 }, "percentage");
+both = koch.update(both, "name", { x: 32, fontSize: 21 }, "takePay");
+both = koch.update(both, "clubBadge", { x: 7 }, "takePay");
+both = koch.update(both, "scale", { 2: 130 }, "takePay");
+both = koch.update(both, "image-2-1", { x: 514, width: 145 }, "takePay");
+both = koch.update(both, "scale", { 3: 85 });
+both = komprao.update(both, "name", { x: 57 }, "price");
+both = komprao.update(both, "scale", { 1: 125 }, "percentage");
+assert.throws(() => koch.code(koch.update(both, "scale", { 3: 0 }, "price")), /Escala/);
+assert.throws(() => koch.code(koch.update(both, "name", { width: 0 }, "takePay")), /tamanho/);
+const generated = koch.code(both);
+assert.doesNotMatch(generated, /tonica|webp|129\.99|Kiarroz/);
+const drafts = { superkoch: koch.resolve(both), komprao: komprao.resolve(both) };
+run(generated);
+const studioBrand = run("S.brand");
+for (const [brand, resolved] of Object.entries(drafts)) {
+  for (const model of ["price", "percentage", "takePay"]) {
+    for (const count of [1, 2, 3]) {
+      const preview = context.layoutPreview(resolved, model, count, true, true, brand);
+      const installed = context.sitePreset("variacoes", brand);
+      const offer = context.initialOffer({ ...board, offerKind: model, showClub: true, showLegal: true });
+      const actual = context.defaultNodes(board, offer, installed.id, installed, count, brand);
+      assert.deepEqual(clean(preview.nodes), clean(actual));
+      const node = role => actual.find(n => n.role === role);
+      const expectedX = brand === "superkoch" ? (model === "takePay" ? 32 : 12)
+        : (model === "price" ? 57 : 45);
+      assert.equal(node("name").x, expectedX);
+      assert.equal(node("priceBand").y, brand === "superkoch" && model === "percentage" ? 88 : 119);
+      assert.equal(node("priceBand").type, brand === "superkoch" ? "rect" : "svg");
+      const images = actual.filter(n => n.role === "productImage");
+      if (brand === "superkoch" && model === "takePay" && count === 2) {
+        assert.ok(Math.abs(images[1].x - 514) < 1e-6);
+        assert.ok(Math.abs(images[1].width - 145) < 1e-6);
+      } else {
+        const scale = brand === "komprao" && model === "percentage" && count === 1 ? 1.25
+          : brand === "superkoch" && count === 3 ? 0.85 : 1;
+        const original = context.productBoxes("mini", count);
+        assert.ok(Math.abs(images[0].width - original[0][2] * scale) < 1e-6);
+      }
+    }
+  }
+}
+assert.equal(run("S.brand"), studioBrand);
+const example = context.layoutPreview(drafts.superkoch, "price", 2, true, true, "superkoch", "high");
+assert.equal(example.nodes.find(n => n.role === "price").value, 129.99);
+assert.equal(example.theme.background, "#0753dc");
+const discount = context.layoutPreview(drafts.komprao, "percentage", 1, false, false, "komprao", "long", true);
+assert.equal(discount.nodes.find(n => n.role === "offerDiscount").upTo, true);
+assert.ok(discount.nodes.find(n => n.role === "name").text.length > 50);
+assert.equal(discount.theme.background, "#E4002B");
+assert.ok(!discount.nodes.some(n => ["clubBadge", "offerLegal"].includes(n.role)));
+
+run('S.brand = "superkoch"; S.format = "variacoes"');
+const creative = context.makeBoard({ ...board, offerKind: "club" });
+const getNode = role => creative.nodes.find(n => n.role === role);
+getNode("name").y = 73;
+context.switchOfferModel(creative.offer, "takePay");
+context.syncOfferNodes(creative);
+assert.equal(getNode("name").x, 32);
+assert.equal(getNode("name").y, 73);
+assert.equal(getNode("clubBadge").x, 7);
+assert.ok(Math.abs(creative.nodes.filter(n => n.role === "productImage")[1].x - 514) < 1e-6);
+context.switchOfferModel(creative.offer, "percentage");
+context.syncOfferNodes(creative);
+assert.equal(getNode("name").x, 12);
+assert.equal(getNode("name").y, 73);
+assert.equal(getNode("priceBand").y, 88);
+assert.equal(getNode("clubBadge").x, 46);
+assert.equal(getNode("productImage").width, context.productBoxes("mini", 2)[0][2]);
+console.log("Offer and brand variants verified across image counts, scaling, preview and mechanic changes.");
+
+// A versão oculta usa as coordenadas dela ao sincronizar a oferta ou a quantidade.
+w.registerSiteFormat({
+  id: "par-desktop", name: "Par Desktop", extends: "promo-desk", responsiveGroup: "par",
+  byOffer: { percentage: { layout: { name: { x: 222 } } } },
+});
+w.registerSiteFormat({
+  id: "par-mobile", name: "Par Mobile", extends: "promo-mobile", responsiveGroup: "par", hidden: true,
+  byOffer: { percentage: {
+    layout: { name: { x: 55 } },
+    productImages: { scaleByCount: { 3: 85 } },
+  } },
+});
+run('S.format = "par-desktop"; renderProperties = renderBoardList = drawStage = () => {}');
+const pair = context.makeBoard(board);
+context.pair = pair;
+run("S.boards = [pair]");
+context.switchOfferModel(pair.offer, "percentage");
+context.syncOfferNodes(pair);
+context.synchronizeResponsiveBoard(pair);
+const mobile = pair.responsiveVersions["par-mobile"];
+assert.equal(pair.nodes.find(n => n.role === "name").x, 222);
+assert.equal(mobile.nodes.find(n => n.role === "name").x, 55);
+for (const count of [3, 1]) {
+  context.setImageCount(count);
+  context.synchronizeResponsiveBoard(pair);
+  const actual = mobile.nodes.filter(n => n.role === "productImage");
+  const expected = context.boardBoxes(pair, count, "par-mobile");
+  assert.equal(actual.length, count);
+  actual.forEach((node, i) => {
+    assert.equal(node.width, expected[i][2]);
+    assert.equal(node.x, expected[i][0]);
+  });
+}
+console.log("Responsive offer layouts verified on both versions.");

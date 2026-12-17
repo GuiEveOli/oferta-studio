@@ -412,7 +412,33 @@ window.PAID_MEDIA_PRESETS = window.OFERTA_PRESETS.paidMedia;
       && box.width > 0 && box.height > 0;
   }
 
+  // Uma variação só substitui os elementos e as quantidades que foram editados.
+  window.siteOfferPreset = function (preset, model) {
+    const variant = preset.byOffer?.[model];
+    if (!variant) return preset;
+    const images = preset.productImages;
+    const override = variant.productImages;
+    return {
+      ...preset,
+      layout: merge(preset.layout, variant.layout ?? {}),
+      productImages: override ? {
+        ...images,
+        byCount: { ...images.byCount, ...override.byCount },
+        scaleByCount: { ...images.scaleByCount, ...override.scaleByCount },
+      } : images,
+    };
+  };
+
   function validate(template) {
+    validateLayout(template);
+    for (const model of Object.keys(template.byOffer ?? {})) {
+      if (!["price", "takePay", "percentage"].includes(model))
+        throw Error(`Mecânica inválida em ${template.id}: ${model}.`);
+      validateLayout(window.siteOfferPreset(template, model));
+    }
+  }
+
+  function validateLayout(template) {
     const { id, name, width, height, layout, productImages, backgroundPanel } = template;
     if (typeof name !== "string" || !name.trim() ||
         ![width, height].every(n => Number.isInteger(n) && n > 0))
@@ -423,17 +449,19 @@ window.PAID_MEDIA_PRESETS = window.OFERTA_PRESETS.paidMedia;
     }
     if (backgroundPanel != null && !validBox(backgroundPanel))
       throw Error(`Painel de fundo inválido em ${id}.`);
-    if (productImages?.byCount) {
-      for (const count of [1, 2, 3]) {
-        const boxes = productImages.byCount[count];
-        if (!Array.isArray(boxes) || boxes.length !== count || !boxes.every(validBox))
-          throw Error(`Defina ${count} posições em ${id}.productImages.byCount[${count}].`);
-      }
-    } else {
-      const { area, overlapStep = 0.7, stagger = 0 } = productImages ?? {};
-      if (!validBox(area) || !Number.isFinite(overlapStep) || overlapStep < 0 ||
-          !Number.isFinite(stagger) || stagger < 0 || stagger >= 1)
-        throw Error(`Área de imagens inválida em ${id}.`);
+    const { area, overlapStep = 0.7, stagger = 0, byCount, scaleByCount } = productImages ?? {};
+    if (area && (!validBox(area) || !Number.isFinite(overlapStep) || overlapStep < 0 ||
+        !Number.isFinite(stagger) || stagger < 0 || stagger >= 1))
+      throw Error(`Área de imagens inválida em ${id}.`);
+    if (!byCount && !area) throw Error(`Área de imagens inválida em ${id}.`);
+    for (const count of [1, 2, 3]) {
+      const scale = scaleByCount?.[count] ?? 100;
+      if (!Number.isFinite(scale) || scale < 25 || scale > 250)
+        throw Error(`Escala para ${count} imagens em ${id} deve ficar entre 25% e 250%.`);
+      const boxes = byCount?.[count];
+      if (boxes === undefined && area) continue;
+      if (!Array.isArray(boxes) || boxes.length !== count || !boxes.every(validBox))
+        throw Error(`Defina ${count} posições em ${id}.productImages.byCount[${count}].`);
     }
   }
 

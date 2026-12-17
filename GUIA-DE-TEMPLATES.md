@@ -24,11 +24,19 @@ Todos os presets editáveis ficam em **`public/presets.js`**. O editor, as prév
 3. Escolha a mecânica e a quantidade de imagens na prévia. Use as opções de selo e texto legal para enxergar e posicionar esses elementos. A oferta e o produto de demonstração servem apenas para a prévia.
 4. Selecione um elemento na lista ou na prancheta. Arraste a caixa ou a alça superior para mover, e os cantos para redimensionar. As setas movem 1 px e **Shift + seta** move 10 px. Para valores exatos, edite X, Y, largura e altura. Use **Ctrl + Z** e **Ctrl + Shift + Z** para desfazer e refazer fora dos campos de texto.
 5. Clique em **Gerar código** e escolha **Copiar código** ou **Baixar .js**. O arquivo contém um bloco completo de `window.registerSiteFormat(...)`.
-   - Para um formato novo, cole o bloco no fim de `public/presets.js`, depois da base. Ele herda a base por `extends` e fica disponível na bandeira ativa.
+   - Para um formato novo, cole o bloco no fim de `public/presets.js`, depois da base. Ele herda a base por `extends` e aparece nas bandeiras escolhidas em **Disponível em**.
    - Para um ajuste, substitua o bloco inteiro do mesmo identificador, na posição original. O nome é compartilhado. Medidas e estilos ficam em `byBrand` na bandeira ativa. Formatos derivados, como Email, herdam os ajustes da base nos campos que não sobrescrevem.
 6. Salve o arquivo, recarregue o Studio e crie um banner de teste. Para aplicar o preset a um criativo antigo, use a opção de restaurar layout.
 
-As posições das imagens de produto são independentes para cada quantidade. Ao mover a primeira imagem de um formato com área automática, o editor calcula as caixas de uma, duas e três imagens e as registra em `productImages.byCount`. As demais posições seguem com os valores que tinham na prévia.
+### Variações de um mesmo formato
+
+- **Disponível em** aparece ao criar um formato. Escolha SuperKoch, Komprão ou ambas. O seletor **Bandeira** no topo alterna entre as versões disponíveis no mesmo rascunho. Cada bandeira tem prancheta, painel, cores e posições próprios. Gere um único bloco para incluir todas as versões.
+- **Só esta oferta** aplica posições, tipografia e escala à mecânica em exibição. Por exemplo, selecione Porcentagem e mova a faixa do preço. Ao voltar para Preço, a faixa terá a posição anterior.
+- **Base das ofertas** mostra e edita os valores comuns da bandeira. Ajustes exclusivos têm prioridade. Se a base for Panorâmico, os campos herdados por Email também acompanham a mudança.
+- **Imagens** alterna entre uma, duas e três caixas. A escala do bloco vai de 25% a 250% em torno do centro da composição e é independente por quantidade. O editor grava as caixas a 100% em `productImages.byCount` e a escala em `productImages.scaleByCount`.
+- **Teste** alterna entre foto vertical, foto horizontal, nome longo e preço de três dígitos. Em Porcentagem, marque **Com até** para conferir o espaço adicional. Produto de teste, selo, texto legal e “com até” são opções de prévia. A posição dos elementos entra no código.
+
+Dentro de `byBrand.superkoch` ou `byBrand.komprao`, o editor guarda as diferenças em `byOffer.price`, `byOffer.percentage` e `byOffer.takePay`. Cada variação herda da base os campos e quantidades de imagens que ainda não foram ajustados. Ao trocar a mecânica de um criativo, os campos que ainda seguem o preset acompanham a nova variação e os ajustes manuais têm prioridade.
 
 ### Criar um formato
 

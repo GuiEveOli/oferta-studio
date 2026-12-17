@@ -11,31 +11,54 @@ function layoutDraft(sourceId, brand, create) {
     return window.previewSiteFormat(value, brand, create ? undefined : sourceId);
   }
 
-  function update(value, section, changes) {
+  function update(value, section, changes, model) {
     const next = structuredClone(value);
     if (section === "identity") {
       Object.assign(next, changes);
-    } else {
-      next.byBrand ??= {};
-      const patch = next.byBrand[brand] ??= {};
-      if (section === "format") Object.assign(patch, changes);
-      else if (section === "theme" || section === "backgroundPanel") {
-        patch[section] = { ...patch[section], ...changes };
-      } else if (section.startsWith("image-")) {
-        // A primeira edição manual materializa também as outras quantidades.
-        const preset = resolve(value);
-        const byCount = {};
-        for (const count of [1, 2, 3]) {
-          byCount[count] = productBoxes(sourceId, count, preset.productImages)
-            .map(([x, y, width, height]) => ({ x, y, width, height }));
+      return next;
+    }
+    next.byBrand ??= {};
+    const shared = next.byBrand[brand] ??= {};
+    if (section === "format") {
+      Object.assign(shared, changes);
+      return next;
+    }
+    if (section === "theme" || section === "backgroundPanel") {
+      shared[section] = { ...shared[section], ...changes };
+      return next;
+    }
+
+    let patch = shared;
+    if (model) {
+      shared.byOffer ??= {};
+      patch = shared.byOffer[model] ??= {};
+    }
+    if (section === "scale") {
+      patch.productImages ??= {};
+      patch.productImages.scaleByCount ??= {};
+      Object.assign(patch.productImages.scaleByCount, changes);
+    } else if (section.startsWith("image-")) {
+      const [, count, index] = section.split("-");
+      const { productImages } = window.siteOfferPreset(resolve(value), model);
+      const boxes = productBoxes(sourceId, Number(count), productImages)
+        .map(([x, y, width, height]) => ({ x, y, width, height }));
+      Object.assign(boxes[index], changes);
+      // Armazena as caixas a 100% para não reaplicar a escala após o arraste.
+      const scale = productImages.scaleByCount?.[count] ?? 100;
+      if (scale !== 100) scaleProductNodes(boxes, 100 / scale);
+      patch.productImages ??= {};
+      const byCount = patch.productImages.byCount ??= {};
+      if (!model && productImages.area) {
+        // A base manual deve ter as três composições. Variações podem herdar as demais.
+        for (const total of [1, 2, 3]) {
+          byCount[total] = automaticImageBoxes(productImages, total);
         }
-        const [, count, index] = section.split("-");
-        Object.assign(byCount[count][index], changes);
-        patch.productImages = { byCount };
-      } else {
-        patch.layout ??= {};
-        patch.layout[section] = { ...patch.layout[section], ...changes };
+        delete patch.productImages.area;
       }
+      byCount[count] = boxes;
+    } else {
+      patch.layout ??= {};
+      patch.layout[section] = { ...patch.layout[section], ...changes };
     }
     return next;
   }
@@ -44,20 +67,28 @@ function layoutDraft(sourceId, brand, create) {
     resolve(value);
     return `window.registerSiteFormat(${JSON.stringify(value, null, 2)});\n`;
   }
-  return { definition, resolve, update, code };
+  return { definition, brand, resolve, update, code };
 }
 
-function layoutPreview(preset, model, count, showClub, showLegal) {
-  const product = {
-    name: "Água Tônica Lata 350ml", price: 4.99, image: "/assets/tonica.png",
-    offerKind: model, showClub, showLegal,
-  };
-  const nodes = defaultNodes(product, initialOffer(product), preset.id, preset, count);
+const layoutSamples = {
+  vertical: { label: "Foto vertical", name: "Água Tônica Lata 350ml", price: 4.99, image: "/assets/tonica.png" },
+  horizontal: { label: "Foto horizontal", name: "Biscoito Renata", price: 7.49,
+    image: "/assets/products/da16413314df4c231586.webp" },
+  long: { label: "Nome longo", name: "Arroz Parboilizado Kiarroz Fumacense Tipo 1 Pacote de 5 kg",
+    price: 24.99, image: "/assets/products/6a9ca01f857426dfe911.webp" },
+  high: { label: "Preço de três dígitos", name: "Coxão Mole Bovino em Peça", price: 129.99,
+    image: "/assets/products/ec71795fbae0de3610fb.webp" },
+};
+
+function layoutPreview(preset, model, count, showClub, showLegal, brand = S.brand, sample = "vertical", upTo = false) {
+  const product = { ...layoutSamples[sample], offerKind: model, showClub, showLegal };
+  const offer = { ...initialOffer(product), upTo };
+  const nodes = defaultNodes(product, offer, preset.id, preset, count, brand);
   let image = 0;
   for (const node of nodes) {
     node.id = node.role === "productImage" ? `image-${count}-${image++}` : node.role;
   }
-  return { nodes, theme: defaultTheme(preset.id, preset) };
+  return { nodes, theme: defaultTheme(preset.id, preset, brand) };
 }
 
 (() => {
@@ -100,8 +131,10 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
 
   function open() {
     if ($(".le-dialog")) return;
-    const brand = S.brand;
+    let brand = S.brand;
     const formats = bannerPresets(brand).formats;
+    const brands = Object.keys(window.OFFER_BRANDS);
+    const brandOptions = brands.map(id => [id, brandProfile(id).label]);
     let sourceId = (S.view === "editor" && current()?.format) || S.format;
     if (!formats[sourceId]) sourceId = Object.keys(formats)[0];
     const dialog = document.createElement("dialog");
@@ -111,7 +144,7 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
     dialog.innerHTML = `
       <header class="le-head">
         <strong>${ico("panels-top-left")}Editor de layouts</strong>
-        <span class="le-brand">${h(brandProfile().label)}</span>
+        <div id="le-brand"></div>
         <select data-native aria-label="Formato base" id="le-source">
           ${options(Object.values(formats).map(f => [f.id, f.name]), sourceId)}
         </select>
@@ -130,8 +163,9 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
         <div class="le-center">
           <div class="le-toolbar">
             ${select("model", "Oferta", [["price","Preço"],["takePay","Leve e pague"],["percentage","Porcentagem"]], "price")}
-            ${select("count","Imagens",[[1,1],[2,2],[3,3]],2)}
+            ${select("sample", "Teste", Object.entries(layoutSamples).map(([id, p]) => [id, p.label]), "vertical")}
             ${check("club", "Selo", true)}${check("legal", "Texto legal", true)}
+            <div id="le-up-to" hidden>${check("upTo", "Com até", false)}</div>
           </div>
           <div id="le-stage">
             <div id="le-paper"><canvas></canvas><div id="le-targets" tabindex="-1"></div></div>
@@ -142,6 +176,16 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
           </div>
         </div>
         <div class="le-side">
+          <section class="le-variants">
+            ${select("scope", "Posições, imagens e tipografia", [["offer","Só esta oferta"],["base","Base das ofertas"]], "offer")}
+            <small id="le-scope-info"></small>
+            <div class="le-count">
+              ${select("count","Imagens",[[1,1],[2,2],[3,3]],2)}
+              <label>Escala do bloco <output id="le-percent"></output>
+                <input type="range" min="25" max="250" step="1" value="100" data-field="scale">
+              </label>
+            </div>
+          </section>
           <section id="le-properties"></section>
           <section id="le-theme"></section>
         </div>
@@ -173,6 +217,9 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
     const undo = [], redo = [];
     const field = key => find(`[data-field="${key}"]`);
     const count = () => Number(field("count").value);
+    const model = () => field("model").value;
+    const scope = () => field("scope").value === "offer" ? model() : undefined;
+    const edit = (section, changes) => draft.update(value, section, changes, scope());
     const active = () => elements.find(node => node.id === selected);
 
     function message(text = "") {
@@ -190,6 +237,7 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
       creating = create;
       find('[data-tool="new"]').innerHTML = create
         ? ico("arrow-left") + "Editar original" : ico("plus") + "Novo formato";
+      if (!formats[id].brands.includes(brand)) brand = S.brand;
       draft = layoutDraft(id, brand, create);
       value = draft.definition;
       if (create) {
@@ -212,10 +260,14 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
       find('[data-tool="redo"]').disabled = !redo.length;
     }
 
+    function checkpoint() {
+      return { value, brand, model: model(), scope: field("scope").value, count: count() };
+    }
+
     function commit(next, repaint = true) {
       draft.resolve(next);
       if (JSON.stringify(value) === JSON.stringify(next)) return;
-      undo.push(value);
+      undo.push(checkpoint());
       if (undo.length > 60) undo.shift();
       redo.length = 0;
       value = next;
@@ -225,13 +277,23 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
 
     function travel(from, to) {
       if (!from.length) return;
-      to.push(value);
-      value = from.pop();
+      to.push(checkpoint());
+      const state = from.pop();
+      value = state.value;
+      brand = state.brand;
+      field("model").value = state.model;
+      field("scope").value = state.scope;
+      field("count").value = state.count;
       message();
       refresh();
     }
 
     function renderFormat() {
+      const available = value.brands ?? formats[sourceId].brands;
+      const choices = brandOptions.filter(([id]) => available.includes(id));
+      find("#le-brand").innerHTML = choices.length > 1
+        ? select("brand", "Bandeira", choices, brand)
+        : `<span class="le-brand">${h(brandProfile(brand).label)}</span>`;
       find("#le-format").innerHTML = `<h3>${creating ? "Novo formato" : "Prancheta"}</h3>
         <label>Nome<input data-field="identity.name" required value="${h(value.name)}"></label>
         ${value.cardName ? `<label>Nome no seletor<input data-field="identity.cardName" required value="${h(value.cardName)}"></label>` : ""}
@@ -241,9 +303,9 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
           ${number("format.width","Largura",preset.width,1,1)}
           ${number("format.height","Altura",preset.height,1,1)}
         </div>
-        <small>${creating
-          ? `Base em ${h(formats[sourceId].name)} · exclusivo para ${h(brandProfile().label)}`
-          : `Nome compartilhado. Medidas e estilo de ${h(brandProfile().label)}.`}</small>`;
+        ${creating ? select("availability", "Disponível em",
+          [["both", "Ambas as bandeiras"], ...brandOptions], available.length > 1 ? "both" : available[0]) : ""}
+        <small>${creating ? `Base em ${h(formats[sourceId].name)}. ` : "Nome compartilhado. "}Medidas e cores de ${h(brandProfile(brand).label)}.</small>`;
     }
 
     function renderTheme() {
@@ -338,9 +400,23 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
       renderTargets();
     }
 
-    function refresh(full = true) {
-      preset = draft.resolve(value);
-      preview = layoutPreview(preset, field("model").value, count(), field("club").checked, field("legal").checked);
+    function refresh(full = true, definition = value) {
+      const available = definition.brands ?? formats[sourceId].brands;
+      if (!available.includes(brand)) brand = available[0];
+      if (draft.brand !== brand) draft = layoutDraft(sourceId, brand, creating);
+      dialog.style.setProperty("--accent", brandProfile(brand).primary);
+      const base = draft.resolve(definition);
+      preset = window.siteOfferPreset(base, scope());
+      // A prévia da base deve exibir os valores comuns mesmo quando há ajustes locais.
+      preview = layoutPreview({ ...preset, byOffer: undefined }, model(), count(),
+        field("club").checked, field("legal").checked, brand, field("sample").value, field("upTo").checked);
+      const percent = preset.productImages.scaleByCount?.[count()] ?? 100;
+      field("scale").value = percent;
+      find("#le-percent").textContent = percent + "%";
+      find("#le-up-to").hidden = model() !== "percentage";
+      find("#le-scope-info").textContent = scope()
+        ? "Ajustes exclusivos desta mecânica em " + brandProfile(brand).label + "."
+        : "Valores comuns a todas as mecânicas, salvo ajustes exclusivos.";
       elements = [...preview.nodes];
       if (preset.backgroundPanel) {
         elements.unshift({ ...preset.backgroundPanel, id: "backgroundPanel", type: "panel", label: "Painel de fundo" });
@@ -406,7 +482,14 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
     function applyInput(input) {
       const key = input.dataset.field;
       if (!key || !input.checkValidity()) return;
-      if (["model", "count", "club", "legal"].includes(key)) {
+      if (key === "availability") {
+        const available = input.value === "both" ? brands : [input.value];
+        commit(edit("identity", { brands: available }));
+        return;
+      }
+      if (["brand", "sample", "scope", "model", "count", "club", "legal", "upTo"].includes(key)) {
+        if (key === "brand") brand = input.value;
+        if (key === "count" && selected.startsWith("image-")) selected = `image-${count()}-0`;
         if (key === "model") {
           selected = { price: "price", takePay: "offerHeadline", percentage: "offerDiscount" }[input.value];
         }
@@ -420,14 +503,18 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
       if (input.type === "number" || key === "fontWeight") change = Number(change);
       if (section === "identity") change = change.trim();
       let next;
+      if (key === "scale") {
+        commit(edit("scale", { [count()]: Number(input.value) }));
+        return;
+      }
       if (key === "panel") {
         const backgroundPanel = change
           ? { x: 0, y: 0, width: Math.round(preset.width * 0.6) || 1, height: preset.height,
               radius: 32, outsideColor: "#f6f7f8" } : null;
-        next = draft.update(value, "format", { backgroundPanel });
+        next = edit("format", { backgroundPanel });
         if (change) selected = "backgroundPanel";
       } else {
-        next = draft.update(value, section, { [property]: change });
+        next = edit(section, { [property]: change });
       }
       try {
         commit(next, false);
@@ -443,6 +530,12 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
       const input = event.target;
       if (!input.dataset.field) return;
       input.setCustomValidity("");
+      if (input.dataset.field === "scale") {
+        // Um arraste do controle inteiro produz apenas uma entrada no histórico.
+        refresh(false, edit("scale", { [count()]: Number(input.value) }));
+        if (active().role === "productImage") renderProperties();
+        return;
+      }
       if (input.type === "number" || input.type === "text") applyInput(input);
     });
     dialog.addEventListener("change", event => {
@@ -494,7 +587,7 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
       if (drag?.id !== event.pointerId) return;
       const { box } = drag;
       drag = null;
-      if (box) commit(draft.update(value, selected, box));
+      if (box) commit(edit(selected, box));
     });
     targets.addEventListener("lostpointercapture", () => {
       if (drag) {
@@ -583,7 +676,7 @@ function layoutPreview(preset, model, count, showClub, showLegal) {
       };
       if (Object.hasOwn(arrows, event.key)) {
         event.preventDefault();
-        commit(draft.update(value, selected, arrows[event.key]));
+        commit(edit(selected, arrows[event.key]));
       }
     });
     start(sourceId, false);
