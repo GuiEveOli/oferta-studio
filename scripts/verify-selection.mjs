@@ -16,3 +16,22 @@ setup();run("S.alignReference='artboard';alignSelection('center')");JSON.parse(r
 setup();run('selectAllNodes()');assert.equal(run('S.selectedNodes.length'),3);run('deleteSelection()');assert.equal(run('current().nodes.length'),2);run("historyGo('undo')");assert.equal(run('current().nodes.length'),5);
 setup();run("setModelSelection(['a','b']);distributeSelection('x')");assert.equal(run("S.history.get('board').length"),0);
 console.log('Selection checks passed: rotated bounds, six alignments, artboard alignment, equal gaps, fixed endpoints, undo/redo and locked/hidden protection.');
+
+// O primeiro item no painel é o último a ser desenhado.
+const order = () => run("stackedNodes(current()).map(n => n.id).join(',')");
+setup();
+run("setModelSelection(['a','b']); changeSelectionOrder('up')");
+assert.equal(order(), 'c,a,b,locked,hidden');
+run("changeSelectionOrder('down')");
+assert.equal(order(), 'a,b,c,locked,hidden');
+run("dropLayer('a','c',true)");
+assert.equal(order(), 'c,a,b,locked,hidden');
+run("dropLayer('locked','a',false); dropLayer('hidden','b',true)");
+assert.equal(run("S.history.get('board').length"), 3);
+run("historyGo('undo')");
+assert.equal(order(), 'a,b,c,locked,hidden');
+run("historyGo('redo')");
+assert.equal(order(), 'c,a,b,locked,hidden');
+run("dropLayer('b','c',false)");
+assert.equal(order(), 'b,c,a,locked,hidden');
+assert.equal(run("current().nodes.map(n => n.id).join(',')"), 'a,b,c,locked,hidden');
