@@ -16,6 +16,38 @@ set('model','price');assert.equal(get("current().nodes.find(n=>n.role==='price')
 set('percentage',101);assert.equal(get('current().offer.percentage'),30);
 set('model','takePay');assert.equal(get("current().nodes.find(n=>n.role==='offerHeadline').text"),'LEVE 2\nPAGUE 1');assert.equal(get("current().nodes.some(n=>n.role==='offerLegal')"),true);assert.equal(get("current().nodes.some(n=>n.role==='clubBadge')"),false);set('showClub',true);assert.equal(get("current().nodes.some(n=>n.role==='clubBadge')"),true);set('takeQty',5);set('payQty',4);assert.equal(get("current().nodes.find(n=>n.role==='offerHeadline').text"),'LEVE 5\nPAGUE 4');set('payQty',5);assert.equal(get('current().offer.payQty'),4);
 set('model','percentage');run("historyGo('undo')");assert.equal(get('current().offer.model'),'takePay');run("historyGo('redo')");assert.equal(get('current().offer.model'),'percentage');assert.equal(get('current().offer.upTo'),true);
+// A escolha e o texto pertencem à mecânica de cada produto.
+const legalText = () => run("current().nodes.find(n => n.role === 'offerLegal')?.text");
+for (const model of ['percentage', 'price', 'takePay']) {
+  set('model', model);
+  assert.equal(run('current().offer.showLegal'), model === 'takePay');
+  assert.equal(run(`offerProperties(current()).includes('data-role="offerLegal"')`), model === 'takePay');
+  set('showLegal', true);
+  run(`updateProperty({dataset:{role:'offerLegal'}, value:'Condição ${model}'}, true)`);
+  set('showLegal', false);
+  assert.equal(legalText(), undefined);
+  set('showLegal', true);
+  assert.equal(legalText(), 'Condição ' + model);
+}
+set('showLegal', false);
+set('model', 'price');
+assert.equal(legalText(), 'Condição price');
+set('model', 'takePay');
+assert.equal(legalText(), undefined);
+run("historyGo('undo')");
+assert.equal(legalText(), 'Condição price');
+set('model', 'percentage');
+assert.equal(legalText(), 'Condição percentage');
+
+const legacy = run(`(() => {
+  const board = makeBoard({...current().product, offerKind:'takePay'});
+  board.offer = {model:'takePay', takeQty:3, payQty:2};
+  board.nodes.find(n => n.role === 'offerLegal').text = 'Condição antiga';
+  syncOfferNodes(board);
+  return board.nodes.find(n => n.role === 'offerLegal').text;
+})()`);
+assert.equal(legacy, 'Condição antiga');
+
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 for(const count of [2,3])for(const gap of [-35,0,45]){
  const images=Array.from({length:count},(_,i)=>({id:String(i),type:'image',role:'productImage',src:'/x',x:80+i*210,y:600+i*14,width:220+i*10,height:320+i*7,rotation:i*12}));c.images=images;c.gap=gap;
