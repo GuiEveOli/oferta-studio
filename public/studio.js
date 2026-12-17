@@ -198,6 +198,11 @@ function animateBrandSwitch() {
 function logo() {
   return `<div class="logo"><img src="${brandProfile().icon}" alt=""><span>oferta<span style="font-weight:450">studio</span><span style="color:var(--brand-primary)">.</span></span></div>`;
 }
+function layoutEditorButton() {
+  return `<button class="icon-btn" type="button" data-layout-open hidden
+    aria-label="Editor de layouts" title="Editor de layouts">${ico("panels-top-left")}</button>`;
+}
+
 function shell(content) {
   return `<aside class="sidebar">
   ${logo()}
@@ -254,6 +259,7 @@ function shell(content) {
       <span>Meu espaço</span>
       ${ico("chevron-right")}
       <b>${S.workspace === "paid" ? "Mídia Paga" : "Banners Site"}</b>
+      ${S.workspace === "site" ? layoutEditorButton() : ""}
     </div>
 
     ${brandSwitcher("brand-mobile")}
@@ -469,7 +475,7 @@ function updateSelectionBar() {
   $("#selection-bar").innerHTML =
     `<div><strong>${n} ${n === 1 ? "produto selecionado" : "produtos selecionados"}</strong><small>${n ? "Um criativo para cada oferta." : "Marque os produtos que você quer diagramar."}</small></div><div style="display:flex;gap:10px">${n ? '<button class="btn ghost small" style="color:var(--ui-bacaad)" data-action="clear-selection">Limpar</button>' : ""}<button class="btn primary" data-action="open-formats" ${!n ? "disabled" : ""}>Escolher formato ${n || ""} ${n === 1 ? "criativo" : "criativos"}${ico("arrow-right")}</button></div>`;
 }
-function defaultTheme(format = DEFAULT_SITE_FORMAT) {
+function defaultTheme(format = DEFAULT_SITE_FORMAT, preset = bannerPresets().formats[format]) {
   const theme = {
     stylePreset: "encarte",
     backgroundMode: "template",
@@ -492,7 +498,7 @@ function defaultTheme(format = DEFAULT_SITE_FORMAT) {
     const { priceShape, fontFamily, ...colors } = creative;
     Object.assign(theme, colors);
   }
-  return { ...theme, ...bannerPresets().formats[format]?.theme };
+  return { ...theme, ...preset?.theme };
 }
 function baseNodes(p) {
   return [
@@ -614,7 +620,7 @@ function switchOfferModel(offer, model) {
   offer.showLegal = saved?.showLegal ?? (model === "takePay");
   offer.offerLegal = saved?.offerLegal ?? OFFER_LEGAL;
 }
-function defaultNodes(p, offer = initialOffer(p), format = DEFAULT_SITE_FORMAT) {
+function defaultNodes(p, offer = initialOffer(p), format = DEFAULT_SITE_FORMAT, preset, imageCount = 2) {
   const nodes = baseNodes({ ...p, price: offer.price });
   if (offer.model === "takePay") {
     const i = nodes.findIndex((n) => n.role === "price");
@@ -700,20 +706,19 @@ function defaultNodes(p, offer = initialOffer(p), format = DEFAULT_SITE_FORMAT) 
       if (n.role === "name") n.shadowColor = "#700018";
     }
   }
-  const theme = defaultTheme(format);
+  const theme = defaultTheme(format, preset);
   for (const node of nodes) applyNodeColor(node, theme);
-  const adapted = adaptFormatNodes(nodes, format);
-  const first = adapted.find((n) => n.role === "productImage"),
-    images = [first, { ...first, id: uid(), label: "Imagem 2" }];
-  adapted.splice(adapted.indexOf(first) + 1, 0, images[1]);
-  const boxes = productBoxes(format, 2);
-  images.forEach((n, i) => {
-    [n.x, n.y, n.width, n.height] = boxes[i];
+  const adapted = adaptFormatNodes(nodes, format, preset);
+  const boxes = productBoxes(format, imageCount, preset?.productImages);
+  return adapted.flatMap(node => {
+    if (node.role !== "productImage") return node;
+    return boxes.map(([x, y, width, height], index) => ({
+      ...node, id: index ? uid() : node.id, label: "Imagem " + (index + 1),
+      x, y, width, height,
+    }));
   });
-  return adapted;
 }
-function productBoxes(format = DEFAULT_SITE_FORMAT, count) {
-  const config = bannerPresets().productImages[format];
+function productBoxes(format = DEFAULT_SITE_FORMAT, count, config = bannerPresets().productImages[format]) {
   if (config.byCount)
     return config.byCount[count].map((b) => [b.x, b.y, b.width, b.height]);
   const { x, y, width: w, height: h } = config.area,
@@ -727,15 +732,16 @@ function productBoxes(format = DEFAULT_SITE_FORMAT, count) {
     h - (i % 2 ? 0 : h * stagger),
   ]);
 }
-function adaptFormatNodes(nodes, format) {
-  const presets = bannerPresets();
-  const layout = presets.layouts[format];
+function adaptFormatNodes(nodes, format, preset) {
+  const presets = preset ? null : bannerPresets();
+  const layout = preset ? preset.layout : presets.layouts[format];
+  const options = preset || presets.formats[format];
   for (const n of nodes) {
     Object.assign(n, layout[n.role]);
     if (n.role === "priceBand" || n.role === "ctaBand")
       n.cornerRadius ??= n.height / 2;
   }
-  if (!presets.formats[format].ctaOnTop) return nodes;
+  if (!options.ctaOnTop) return nodes;
   const isButton = n => n.role === "ctaBand" || n.role === "cta";
   return [...nodes.filter(n => !isButton(n)), ...nodes.filter(isButton)];
 }
@@ -1161,6 +1167,7 @@ function editorView() {
     ${logo()}
     ${supportsPaid() ? '<button class="btn small" data-action="workspace-paid">Mídia Paga</button>' : ""}
     <span class="editor-brand">${h(brandProfile().label)}</span>
+    ${layoutEditorButton()}
     <div class="top-separator"></div>
     <button class="icon-btn" data-action="back-products" title="Voltar aos produtos">
       ${ico("arrow-left")}
@@ -2441,6 +2448,38 @@ function bindSceneEvents(st, b) {
   });
 }
 
+function setSceneBackground(st, format, theme, cfg) {
+  st.backgroundColor = theme.gradient
+    ? new fabric.Gradient({
+        type: "linear",
+        gradientUnits: "pixels",
+        coords: { x1: 0, y1: 0, x2: 0, y2: format.height },
+        colorStops: [
+          { offset: 0, color: theme.background },
+          { offset: 1, color: theme.backgroundEnd },
+        ],
+      })
+    : theme.background;
+
+  if (cfg) {
+    const panel = new fabric.Rect({
+      left: cfg.x,
+      top: cfg.y,
+      width: cfg.width,
+      height: cfg.height,
+      rx: cfg.radius,
+      ry: cfg.radius,
+      fill: st.backgroundColor,
+      selectable: false,
+      evented: false,
+      objectCaching: false,
+    });
+
+    st.backgroundColor = theme.outsideColor ?? cfg.outsideColor;
+    st.add(panel);
+  }
+}
+
 const EDITOR_CANVAS_MARGIN = 48;
 async function createScene(container, b, scale, interactive = false) {
   const host =
@@ -2491,37 +2530,7 @@ async function createScene(container, b, scale, interactive = false) {
       strokeWidth: 0,
     });
   }
-  st.backgroundColor = b.theme.gradient
-    ? new fabric.Gradient({
-        type: "linear",
-        gradientUnits: "pixels",
-        coords: { x1: 0, y1: 0, x2: 0, y2: boardFormat(b).height },
-        colorStops: [
-          { offset: 0, color: b.theme.background },
-          { offset: 1, color: b.theme.backgroundEnd },
-        ],
-      })
-        : b.theme.background;
-
-  const cfg = activeBackgroundPanel(b);
-
-  if (cfg) {
-    const panel = new fabric.Rect({
-      left: cfg.x,
-      top: cfg.y,
-      width: cfg.width,
-      height: cfg.height,
-      rx: cfg.radius,
-      ry: cfg.radius,
-      fill: st.backgroundColor,
-      selectable: false,
-      evented: false,
-      objectCaching: false,
-    });
-
-    st.backgroundColor = b.theme.outsideColor ?? cfg.outsideColor;
-    st.add(panel);
-  }
+  setSceneBackground(st, format, b.theme, activeBackgroundPanel(b));
 
   const failed = [];
   const fonts = loadCreativeFonts();
@@ -5549,6 +5558,7 @@ document.addEventListener("click", (e) => {
   if (e.target.classList.contains("modal-backdrop")) closeModal();
 });
 document.addEventListener("keydown", (e) => {
+  if ($(".le-dialog[open]")) return;
   if (e.key === "Escape") {
     if (S.modal) closeModal();
     else if (S.workspace !== "paid" && S.view === "editor") selectNode(null);

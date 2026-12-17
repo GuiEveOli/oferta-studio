@@ -392,6 +392,7 @@ window.PAID_MEDIA_PRESETS = window.OFERTA_PRESETS.paidMedia;
 {
   const { banners, brands } = window.OFERTA_PRESETS;
   const templates = new Map();
+  const definitions = new Map();
 
   function merge(base, patch) {
     const result = { ...base };
@@ -444,10 +445,10 @@ window.PAID_MEDIA_PRESETS = window.OFERTA_PRESETS.paidMedia;
     if (backgroundPanel !== undefined) target.backgroundPanels[id] = backgroundPanel;
   }
 
-  window.registerSiteFormat = function registerSiteFormat(definition) {
+  function prepareFormat(definition, editingId) {
     const { id, extends: parent, ...fields } = definition;
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9_-]*$/i.test(id) ||
-        Object.hasOwn(Object.prototype, id) || templates.has(id))
+        Object.hasOwn(Object.prototype, id) || (templates.has(id) && editingId !== id))
       throw Error(`Identificador de formato inválido ou repetido: ${id}.`);
     if (parent != null && !templates.has(parent)) throw Error(`Formato base desconhecido: ${parent}.`);
 
@@ -472,6 +473,22 @@ window.PAID_MEDIA_PRESETS = window.OFERTA_PRESETS.paidMedia;
       validate(merge(common, patch));
     }
 
+    return template;
+  }
+
+  // O editor trabalha em uma cópia da declaração, preservando extends e as demais bandeiras.
+  window.siteFormatDefinition = id => structuredClone(definitions.get(id));
+
+  window.previewSiteFormat = function (definition, brand, editingId) {
+    const { byBrand = {}, ...common } = prepareFormat(definition, editingId);
+    return merge(common, byBrand[brand] ?? {});
+  };
+
+  window.registerSiteFormat = function registerSiteFormat(definition) {
+    const template = prepareFormat(definition);
+    const { id } = template;
+    const { byBrand = {}, brands: enabled = Object.keys(brands), ...common } = template;
+    definitions.set(id, structuredClone(definition));
     templates.set(id, template);
     storeFormat(banners.shared, id, {
       preview: "/assets/blank-preset.svg", ...common, brands: enabled,
