@@ -51,6 +51,8 @@ const S = {
   page: 1,
   pageSize: 20,
   boards: [],
+  otherBoards: [],
+  siteProject: null,
   active: 0,
   tab: "design",
   designSections: {
@@ -140,6 +142,8 @@ const brandSessionKeys = [
   "query",
   "page",
   "boards",
+  "otherBoards",
+  "siteProject",
   "active",
   "tab",
   "designSections",
@@ -160,16 +164,16 @@ const brandSessionDefaults = Object.fromEntries(
     brandSessionKeys.map((key) => [key, structuredClone(S[key])]),
   ),
   brandSessions = new Map();
+function saveBrandSession() {
+  brandSessions.set(S.brand, Object.fromEntries(brandSessionKeys.map(key => [key, S[key]])));
+}
 function switchBrand(id) {
   if (!window.OFFER_BRANDS[id] || S.brand === id) return;
   if (S.exporting || Object.values(S.sourceLoading).some(Boolean))
     return toast("Aguarde a operação atual antes de trocar de bandeira.");
   updatePreview();
   closeModal();
-  brandSessions.set(
-    S.brand,
-    Object.fromEntries(brandSessionKeys.map((key) => [key, S[key]])),
-  );
+  saveBrandSession();
   Object.assign(
     S,
     brandSessions.get(id) || structuredClone(brandSessionDefaults),
@@ -938,7 +942,7 @@ function updateBoardPrice(b, value) {
 }
 // One logical creative, with independent geometry and background in each version.
 const RESPONSIVE_LAYOUT_FIELDS = [
-  "theme", "nodes", "offerDrafts", "imageSpacing", "imageScale", "imageLayout",
+  "theme", "nodes", "layerOrder", "offerDrafts", "imageSpacing", "imageScale", "imageLayout",
 ];
 const RESPONSIVE_CONTENT_ROLES = new Set([
   "name", "price", "offerHeadline", "offerDiscount", "clubBadge", "offerLegal",
@@ -951,8 +955,8 @@ function responsiveFormats(b) {
   return group ? Object.keys(formats).filter((id) => formats[id].responsiveGroup === group) : [];
 }
 
-function editorFormatKey(format) {
-  return bannerPresets().formats[format]?.responsiveGroup || format || "vertical";
+function editorFormatKey(format, brand = S.brand) {
+  return bannerPresets(brand).formats[format]?.responsiveGroup || format || "vertical";
 }
 
 // Os modelos das pranchetas contêm apenas objetos, arrays e valores simples.
@@ -1072,7 +1076,7 @@ function switchResponsiveVersion(format) {
   initializeResponsiveBoard(b);
   spacingRequests.set(b, (spacingRequests.get(b) || 0) + 1);
   const next = copyBoardData(b.responsiveVersions[format]);
-  Object.assign(b, next, { format, preview: null });
+  Object.assign(b, { layerOrder: undefined }, next, { format, preview: null });
   S.format = format;
   S.zoom = 0;
   clearModelSelection();
@@ -1225,6 +1229,7 @@ function editorView() {
       <div class="panel-header">
         Criativos<span class="counter">${S.boards.length}</span>
       </div>
+      ${S.siteProject ? '<div id="site-scope"></div>' : ""}
       <div style="padding: 10px 12px 0;">
         <button
           type="button"
@@ -1322,6 +1327,8 @@ function editorView() {
 function renderBoardList() {
   const el = $("#boards-list");
   if (!el) return;
+  const scope = $("#site-scope");
+  if (scope) scope.innerHTML = siteScopeButton();
 
   const restoreScroll = captureListScroll();
 
@@ -1416,17 +1423,36 @@ function renderProperties() {
     e.classList.toggle("active", e.dataset.tab === S.tab),
   );
   if (S.tab === "layers") {
-    el.innerHTML = `<section class="property-section"><h3>Camadas <span class="muted tiny">${b.nodes.length}</span></h3><p class="hint" style="margin-bottom:15px">Use as caixas ou Shift + clique para selecionar várias. As primeiras ficam à frente.</p>${[
-      ...b.nodes,
-    ]
-      .reverse()
-      .map(
-        (n) =>
-          `<div class="layer-item ${S.selectedNodes.includes(n.id) ? "active" : ""}" data-action="select-node" data-id="${n.id}"><input type="checkbox" class="layer-checkbox" data-action="toggle-node-selection" data-id="${n.id}" aria-label="Selecionar camada ${h(n.label)}" ${S.selectedNodes.includes(n.id) ? "checked" : ""} ${n.locked || n.hidden ? "disabled" : ""}>${ico(n.type === "image" ? "image" : n.type === "text" || n.type === "price" || n.type === "discount" ? "type" : n.type === "circle" ? "circle" : "square")}<span class="name">${h(n.label)}</span><button class="icon-btn" data-action="toggle-lock" data-id="${n.id}" title="${n.locked ? "Desbloquear" : "Bloquear"}">${ico(n.locked ? "lock" : "lock-open")}</button><button class="icon-btn" data-action="toggle-visible" data-id="${n.id}" title="${n.hidden ? "Mostrar" : "Ocultar"}">${ico(n.hidden ? "eye-off" : "eye")}</button></div>`,
-      )
-      .join(
-        "",
-      )}<div class="layer-item" style="color:var(--ui-9baa8c)">${ico("lock")}<span>Fundo da prancheta</span></div></section><div class="property-section"><button class="btn small" data-action="tab-design" style="width:100%">${ico("sliders-horizontal")}Propriedades da seleção</button></div>`;
+    const scroll = el.scrollTop;
+    const tools = [
+      ["front", "bring-to-front", "Trazer para a frente"],
+      ["up", "chevron-up", "Subir uma camada"],
+      ["down", "chevron-down", "Descer uma camada"],
+      ["back", "send-to-back", "Enviar para o fundo"],
+    ];
+    el.innerHTML = `<section class="property-section">
+      <h3>Camadas <span class="muted tiny">${b.nodes.length}</span></h3>
+      <p class="hint">Arraste para reordenar. As primeiras ficam à frente. Use Shift para selecionar várias.</p>
+      <div class="layer-tools" role="group" aria-label="Ordem das camadas">
+        ${tools.map(([direction, icon, label]) => `<button class="icon-btn" data-action="order-layers"
+          data-direction="${direction}" aria-label="${label}" title="${label}" ${selection.length ? "" : "disabled"}>${ico(icon)}</button>`).join("")}
+      </div>
+      <div class="layer-list">${[...stackedNodes(b)].reverse().map(n => {
+        const active = S.selectedNodes.includes(n.id);
+        const enabled = !n.locked && !n.hidden;
+        const icon = n.type === "image" ? "image" : ["text", "price", "discount"].includes(n.type) ? "type" : n.type === "circle" ? "circle" : "square";
+        return `<div class="layer-item ${active ? "active" : ""}" draggable="${enabled}" data-action="select-node" data-id="${n.id}">
+          ${ico("grip-vertical", "layer-grip")}
+          <input type="checkbox" class="layer-checkbox" data-action="toggle-node-selection" data-id="${n.id}" aria-label="Selecionar camada ${h(n.label)}" ${active ? "checked" : ""} ${enabled ? "" : "disabled"}>
+          ${ico(icon)}<span class="name" title="${h(n.label)}">${h(n.label)}</span>
+          <button class="icon-btn" data-action="toggle-lock" data-id="${n.id}" title="${n.locked ? "Desbloquear" : "Bloquear"}">${ico(n.locked ? "lock" : "lock-open")}</button>
+          <button class="icon-btn" data-action="toggle-visible" data-id="${n.id}" title="${n.hidden ? "Mostrar" : "Ocultar"}">${ico(n.hidden ? "eye-off" : "eye")}</button>
+        </div>`;
+      }).join("")}</div>
+      <div class="layer-item" style="color:var(--ui-9baa8c)">${ico("lock")}<span>Fundo da prancheta</span></div>
+      </section><div class="property-section"><button class="btn small" data-action="tab-design" style="width:100%">${ico("sliders-horizontal")}Propriedades da seleção</button></div>`;
+    bindLayerDrag(el.querySelector(".layer-list"));
+    el.scrollTop = scroll;
     icons();
     return;
   }
@@ -2545,7 +2571,7 @@ async function createScene(container, b, scale, interactive = false) {
   const fonts = loadCreativeFonts();
   const ready = Promise.all([fonts, addSceneBackground(st, b, failed)])
     .then(() =>
-      Promise.all(b.nodes.map((n) => sceneNode(n, interactive, failed))),
+      Promise.all(stackedNodes(b).map((n) => sceneNode(n, interactive, failed))),
     )
     .then((nodes) => {
       if (st.disposed || st.destroyed) return;
@@ -2722,17 +2748,101 @@ function distributeSelection(axis) {
   drawStage();
   renderProperties();
 }
-function changeSelectionOrder(front) {
-  const b = current(),
-    ids = new Set(selectedModels().map((n) => n.id));
-  if (!ids.size) return;
+// A ordem visual é independente da ordem das imagens na composição do produto.
+// Assim, mover uma camada não troca as fotos entre Desktop e Mobile.
+function stackedNodes(board) {
+  if (!Array.isArray(board.layerOrder)) return board.nodes;
+  const positions = new Map(board.layerOrder.map((id, index) => [id, index]));
+  const ordered = board.nodes.filter(n => positions.has(n.id))
+    .sort((a, b) => positions.get(a.id) - positions.get(b.id));
+  let index = 0;
+  return board.nodes.map(n => positions.has(n.id) ? ordered[index++] : n);
+}
+
+function commitLayerOrder(nodes, selection) {
+  const board = current();
+  const previous = stackedNodes(board);
+  if (nodes.every((node, index) => node === previous[index])) return;
   snapshot();
-  const selected = b.nodes.filter((n) => ids.has(n.id)),
-    others = b.nodes.filter((n) => !ids.has(n.id));
-  b.nodes = front ? [...others, ...selected] : [...selected, ...others];
-  b.preview = null;
+  if (selection) setModelSelection(selection);
+  board.layerOrder = nodes.map(n => n.id);
+  board.preview = null;
   drawStage();
   renderProperties();
+}
+
+function changeSelectionOrder(direction) {
+  const ids = new Set(selectedModels().map(n => n.id));
+  if (!ids.size) return;
+  const nodes = [...stackedNodes(current())];
+  if (direction === "front" || direction === "back") {
+    const selected = nodes.filter(n => ids.has(n.id));
+    const others = nodes.filter(n => !ids.has(n.id));
+    commitLayerOrder(direction === "front" ? [...others, ...selected] : [...selected, ...others]);
+    return;
+  }
+  // Percorra a partir do destino para avançar cada camada apenas uma vez.
+  const step = direction === "up" ? 1 : -1;
+  for (let i = step === 1 ? nodes.length - 2 : 1; i >= 0 && i < nodes.length; i -= step) {
+    if (ids.has(nodes[i].id) && !ids.has(nodes[i + step].id))
+      [nodes[i], nodes[i + step]] = [nodes[i + step], nodes[i]];
+  }
+  commitLayerOrder(nodes);
+}
+
+function dropLayer(id, targetId, above) {
+  const nodes = stackedNodes(current());
+  const source = nodes.find(n => n.id === id);
+  if (!source || source.locked || source.hidden || id === targetId) return;
+  const selection = new Set(S.selectedNodes.includes(id) ? selectedModels() : [source]);
+  const moving = nodes.filter(n => selection.has(n));
+  const rest = nodes.filter(n => !selection.has(n));
+  const index = rest.findIndex(n => n.id === targetId);
+  if (index < 0) return;
+  rest.splice(above ? index + 1 : index, 0, ...moving);
+  commitLayerOrder(rest, moving.map(n => n.id));
+}
+
+function bindLayerDrag(list) {
+  let source, marker;
+  const clearMarker = () => {
+    marker?.classList.remove("drop-above", "drop-below");
+    marker = null;
+  };
+  const above = (event, row) => event.clientY < row.getBoundingClientRect().top + row.offsetHeight / 2;
+  list.ondragstart = event => {
+    source = event.target.closest('.layer-item[draggable="true"]');
+    if (!source) return;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", source.dataset.id);
+    source.classList.add("layer-dragging");
+  };
+  list.ondragover = event => {
+    if (!source) return;
+    clearMarker();
+    const row = event.target.closest(".layer-item[data-id]");
+    if (!row || row === source) return;
+    event.preventDefault();
+    marker = row;
+    row.classList.add(above(event, row) ? "drop-above" : "drop-below");
+  };
+  list.ondragleave = event => {
+    if (!list.contains(event.relatedTarget)) clearMarker();
+  };
+  list.ondrop = event => {
+    if (!source || !marker) return;
+    event.preventDefault();
+    const id = source.dataset.id;
+    const target = marker;
+    source.classList.remove("layer-dragging");
+    clearMarker();
+    dropLayer(id, target.dataset.id, above(event, target));
+  };
+  list.ondragend = () => {
+    source?.classList.remove("layer-dragging");
+    source = null;
+    clearMarker();
+  };
 }
 function duplicateSelection() {
   const nodes = selectedModels();
@@ -2979,6 +3089,8 @@ function useReport() {
     S.sourcesDirty = false;
     S.selected.clear();
     S.boards = [];
+    S.otherBoards = [];
+    S.siteProject = null;
     S.history.clear();
     S.future.clear();
     clearModelSelection();
@@ -3302,6 +3414,7 @@ async function convertSiteBoards(destination) {
       delete b.responsiveVersions;
       Object.assign(b, {
         format: destination,
+        layerOrder: undefined,
         nodes,
         offerDrafts,
         theme,
@@ -3797,7 +3910,7 @@ ${S.exportFormat !== "png" ? `
 ` : ""}
 
 <label class="toggle-row">
-  Incluir projeto editável
+  ${S.siteProject ? "Incluir projeto editável completo" : "Incluir projeto editável"}
   <input
     type="checkbox"
     id="export-editable"
@@ -4060,15 +4173,31 @@ function openDownloadQueue() {
   restoreScroll();
 }
 
+// Uma única cópia por lote, sem as miniaturas. Na fila prevalece a versão
+// mais recente do projeto, mesmo que um item antigo seja substituído.
+function captureSiteProject() {
+  return {
+    id: S.siteProject,
+    entries: siteProjectParts().flatMap(({ title, boards }) =>
+      boards.map(board => ({ title, board: copyBoardData({ ...board, preview: null }) }))),
+  };
+}
+
 function writeSiteProject(zip, files) {
   const brands = new Map();
+  const entries = [];
+  const archives = new Set();
   for (const { editable } of files) {
     if (!editable) continue;
+    if (editable.archive) archives.add(editable.archive);
+    entries.push(editable);
+  }
+  const complete = Array.from(archives).flatMap(archive => archive.entries);
+  for (const editable of [...complete, ...entries]) {
     const { board, title } = editable;
     if (!brands.has(board.brand)) brands.set(board.brand, { title, boards: new Map() });
     // Desktop e Mobile compartilham as duas diagramações no mesmo criativo.
-    const family = bannerPresets(board.brand).formats[board.format]?.responsiveGroup || board.format;
-    const key = JSON.stringify([board.id, family, board.product.cluster]);
+    const key = JSON.stringify([board.id, siteFormatKey(board), siteCluster(board)]);
     const boards = brands.get(board.brand).boards;
     if (!boards.has(key)) boards.set(key, board);
   }
@@ -4297,6 +4426,7 @@ async function doExport(destination = "queue") {
   const fmt = S.exportFormat,
     type = fmt === "jpg" ? "image/jpeg" : "image/" + fmt;
   const includeProject = S.includeEditableProject !== false;
+  let archive;
   const errors = [];
   let done = 0;
   try {
@@ -4328,7 +4458,15 @@ async function doExport(destination = "queue") {
           !b.format || b.format === "vertical" ? "Vertical" : boardFormat(b).name;
 
         const { preview, ...board } = b;
-        const editable = includeProject ? { board, title: S.title } : null;
+        if (includeProject && S.siteProject && !archive) {
+          archive = captureSiteProject();
+          if (!directDownload) {
+            for (const item of downloadQueue.values()) {
+              if (item.editable?.archive?.id === archive.id) item.editable.archive = archive;
+            }
+          }
+        }
+        const editable = includeProject ? { board, title: S.title, archive } : null;
         const cluster = b.product.cluster;
         if (directDownload) {
           directFiles.push({ media: "Site", format: formatName, cluster, filename: name, data: blob, editable });
@@ -4381,6 +4519,174 @@ async function doExport(destination = "queue") {
     }
     icons();
   }
+}
+
+function siteFormatKey(board) {
+  return editorFormatKey(board.format, board.brand);
+}
+
+function siteFormatName(board) {
+  const format = boardFormat(board);
+  return format.cardName || format.name;
+}
+
+function siteCluster(board) {
+  return String(board.product.cluster ?? "").trim();
+}
+
+function projectSessions() {
+  const sessions = new Map([[S.brand, S]]);
+  for (const [brand, session] of brandSessions) {
+    if (brand !== S.brand && session.siteProject === S.siteProject)
+      sessions.set(brand, session);
+  }
+  return sessions;
+}
+
+function siteProjectParts() {
+  return Array.from(projectSessions(), ([brand, session]) => ({
+    brand,
+    title: session.title,
+    boards: [...session.boards, ...session.otherBoards],
+  })).filter(project => project.boards.length);
+}
+
+function siteScopeButton() {
+  const board = current();
+  const mixed = S.boards.some(b => siteCluster(b) !== siteCluster(board));
+  const cluster = mixed ? "Várias capas" : siteCluster(board) || "Sem cluster";
+  return `<button class="site-scope" data-action="site-scope" title="Trocar formato e cluster"
+    aria-label="Trocar formato e cluster. Atual: ${h(siteFormatName(board))}, ${h(cluster)}">
+    ${ico("folders")}<span><strong>${h(siteFormatName(board))}</strong>
+    <small title="${h(cluster)}">${h(cluster)}</small></span>${ico("chevrons-up-down")}
+  </button>`;
+}
+
+function openSiteScope(projects, opening) {
+  const first = opening ? projects[0].boards[0] : current();
+  S.modal = {
+    type: "site-scope", projects, opening,
+    brand: first.brand, format: siteFormatKey(first), cluster: siteCluster(first),
+  };
+  renderSiteScope();
+}
+
+function renderSiteScope() {
+  const modal = S.modal;
+  const project = modal.projects.find(p => p.brand === modal.brand);
+  const formats = new Map();
+  const clustersByFormat = new Map();
+  for (const board of project.boards) {
+    const key = siteFormatKey(board);
+    if (!formats.has(key)) {
+      formats.set(key, siteFormatName(board));
+      clustersByFormat.set(key, new Map());
+    }
+    const counts = clustersByFormat.get(key);
+    const cluster = siteCluster(board);
+    counts.set(cluster, (counts.get(cluster) || 0) + 1);
+  }
+  if (!formats.has(modal.format)) modal.format = formats.keys().next().value;
+  const clusters = clustersByFormat.get(modal.format);
+  if (!clusters.has(modal.cluster)) modal.cluster = clusters.keys().next().value;
+  const count = clusters.get(modal.cluster);
+  const field = (key, label, options) => `<label class="field"><span>${label}</span>
+    <select data-site-scope="${key}" aria-label="${label}">
+      ${Array.from(options, ([id, name]) => `<option value="${h(id)}" ${id === modal[key] ? "selected" : ""}>${h(name)}</option>`).join("")}
+    </select></label>`;
+  openModal(`<header class="modal-header">
+    <div><h2 id="modal-title">O que você quer editar?</h2>
+      <p>Você pode trocar de formato e cluster na lista de criativos.</p></div>
+    <button class="icon-btn" data-action="close-modal" aria-label="Fechar">${ico("x")}</button>
+  </header>
+  <div class="modal-content">
+    ${modal.projects.length > 1 ? field("brand", "Bandeira", modal.projects.map(p => [p.brand, brandProfile(p.brand).label])) : ""}
+    ${field("format", "Formato", formats)}
+    ${field("cluster", "Capa / cluster", Array.from(clusters.keys(), key => [key, key || "Sem cluster"]))}
+  </div>
+  <footer class="modal-footer">
+    <button class="btn" data-action="close-modal">Cancelar</button>
+    <button class="btn primary" data-action="edit-site-scope">Editar ${count} ${count === 1 ? "criativo" : "criativos"} ${ico("arrow-right")}</button>
+  </footer>`, true);
+}
+
+// Só a seleção atual participa das operações em lote. As demais pranchetas
+// continuam na mesma sessão, com as alterações e o histórico de cada ID.
+function selectSiteScope(session, boards, format, cluster) {
+  const active = session.boards[session.active];
+  session.boards = [];
+  session.otherBoards = [];
+  for (const board of boards) {
+    const match = siteFormatKey(board) === format && siteCluster(board) === cluster;
+    if (!match) board.preview = null;
+    (match ? session.boards : session.otherBoards).push(board);
+  }
+  session.active = Math.max(0, session.boards.indexOf(active));
+  session.format = session.boards[session.active].format;
+  session.selected = new Set(session.boards.map(b => b.product.id));
+  session.cluster = cluster;
+  session.query = session.boardQuery = "";
+  session.page = 1;
+  session.zoom = 0;
+  session.selectedNode = null;
+  session.selectedNodes = [];
+  session.workspace = "site";
+  session.view = "editor";
+}
+
+function selectRemainingSiteBoards() {
+  const first = S.otherBoards[0];
+  if (first) {
+    selectSiteScope(S, S.otherBoards, siteFormatKey(first), siteCluster(first));
+  } else {
+    S.active = 0;
+    S.view = "products";
+  }
+}
+
+function restoreSiteSession(project, siteProject, scope) {
+  const session = structuredClone(brandSessionDefaults);
+  session.siteProject = siteProject;
+  session.title = typeof project.title === "string" ? project.title : "Projeto salvo";
+  const products = [...new Map(project.boards.map(b => [b.product.id, { ...b.product }])).values()];
+  session.report = {
+    products,
+    clusters: [...new Set(products.map(product => product.cluster).filter(Boolean))],
+    issues: [], duplicates: 0,
+    skuCount: new Set(products.map(product => product.sku)).size,
+    missingImages: products.filter(product => !product.image).length,
+  };
+  session.catalogSource = { products };
+  session.sourcesDirty = false;
+  for (const board of project.boards) board.preview = null;
+  const first = project.boards[0];
+  selectSiteScope(session, project.boards, scope?.format ?? siteFormatKey(first), scope?.cluster ?? siteCluster(first));
+  return session;
+}
+
+function editSiteScope() {
+  if (S.modal?.type !== "site-scope" || S.exporting) return;
+  if (Object.values(S.sourceLoading).some(Boolean)) return toast("Aguarde a importação terminar.");
+  const { projects, opening, brand, format, cluster } = S.modal;
+  const project = projects.find(p => p.brand === brand);
+  if (!project?.boards.some(b => siteFormatKey(b) === format && siteCluster(b) === cluster)) return;
+  updatePreview();
+  closeModal();
+  if (opening) {
+    const id = uid();
+    if (S.brand !== brand && !projects.some(p => p.brand === S.brand)) saveBrandSession();
+    for (const part of projects) {
+      const session = restoreSiteSession(part, id, part === project ? { format, cluster } : null);
+      if (part.brand === brand) Object.assign(S, session, { brand });
+      else brandSessions.set(part.brand, session);
+    }
+    brandSessions.delete(brand);
+  } else {
+    selectSiteScope(brand === S.brand ? S : brandSessions.get(brand), project.boards, format, cluster);
+    if (brand !== S.brand) return switchBrand(brand);
+  }
+  render();
+  if (opening) toast("Projeto aberto.");
 }
 
 async function openSavedProject(file) {
@@ -4447,62 +4753,7 @@ async function openSavedProject(file) {
       }
     }
 
-    const restoreBrand = (project) => {
-      if (S.brand !== project.brand) {
-        switchBrand(project.brand);
-        if (S.brand !== project.brand) return;
-      }
-
-      S.boards = project.boards.map(board => ({
-        ...board,
-        preview: null,
-      }));
-
-      const products = [...new Map(
-        S.boards.map(board => [board.product.id, board.product])
-      ).values()];
-
-      const clusters = [...new Set(
-        products.map(product => product.cluster).filter(Boolean)
-      )];
-
-      // Reconstrói a lista de produtos a partir do projeto salvo.
-      S.report = {
-        products,
-        clusters,
-        issues: [],
-        duplicates: 0,
-        skuCount: new Set(products.map(product => product.sku)).size,
-        missingImages: products.filter(product => !product.image).length,
-      };
-
-      S.catalogSource = { products };
-      S.priceSource = null;
-      S.sourcesDirty = false;
-      S.selected = new Set(products.map(product => product.id));
-
-      S.title = typeof project.title === 'string'
-        ? project.title
-        : 'Projeto salvo';
-      S.workspace = 'site';
-      S.format = S.boards[0].format;
-      S.active = 0;
-      S.cluster = '';
-      S.query = '';
-      S.boardQuery = '';
-      S.page = 1;
-      S.zoom = 0;
-      S.history = new Map();
-      S.future = new Map();
-
-      clearModelSelection();
-      S.view = 'editor';
-      render();
-    };
-    const restore = () => {
-      for (const project of [...projects].reverse()) restoreBrand(project);
-      toast('Projeto aberto.');
-    };
+    const restore = () => openSiteScope(projects, true);
     if (projects.some(p => (p.brand === S.brand ? S.boards : brandSessions.get(p.brand)?.boards)?.length)) {
       openConfirm(
         'Abrir projeto salvo?',
@@ -4799,6 +5050,7 @@ function applyBulkClusterPrices() {
     : Math.min(S.active, Math.max(0, S.boards.length - 1));
 
   if (current()) S.format = current().format;
+  else selectRemainingSiteBoards();
 
   clearModelSelection();
   closeModal();
@@ -4816,6 +5068,12 @@ async function action(el, event) {
   const a = el.dataset.action;
   switch (a) {
 
+    case "site-scope":
+      openSiteScope(siteProjectParts(), false);
+      break;
+    case "edit-site-scope":
+      editSiteScope();
+      break;
     case "bulk-cluster-prices":
       openBulkClusterPrices();
       break;
@@ -4998,8 +5256,7 @@ async function action(el, event) {
       }
 
       if (!S.boards.length) {
-        S.active = 0;
-        S.view = "products";
+        selectRemainingSiteBoards();
       } else {
         const previousActive = S.boards.findIndex(
           (board) => board.id === activeId
@@ -5052,11 +5309,16 @@ async function action(el, event) {
     case "distribute-selection":
       distributeSelection(el.dataset.axis);
       break;
-    case "selection-front":
-      changeSelectionOrder(true);
+    case "order-layers":
+      changeSelectionOrder(el.dataset.direction);
       break;
+    case "bring-front":
+    case "selection-front":
+      changeSelectionOrder("front");
+      break;
+    case "send-back":
     case "selection-back":
-      changeSelectionOrder(false);
+      changeSelectionOrder("back");
       break;
     case "selection-duplicate":
       duplicateSelection();
@@ -5129,18 +5391,6 @@ async function action(el, event) {
         if (v === "bottom") n.y = boardFormat(current()).height - n.height;
       });
       break;
-    case "bring-front":
-      mutateNode((n, b) => {
-        b.nodes = b.nodes.filter((x) => x.id !== n.id);
-        b.nodes.push(n);
-      });
-      break;
-    case "send-back":
-      mutateNode((n, b) => {
-        b.nodes = b.nodes.filter((x) => x.id !== n.id);
-        b.nodes.unshift(n);
-      });
-      break;
     case "duplicate-node":
       mutateNode((n, b) => {
         const copy = {
@@ -5207,6 +5457,7 @@ async function action(el, event) {
         current().format,
       );
       current().offerDrafts = {};
+      delete current().layerOrder;
       current().imageScale = 100;
       current().imageSpacing = 20;
       current().imageLayout = "original";
@@ -5450,6 +5701,12 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   const el = e.target;
+
+  if (S.modal?.type === "site-scope" && ["brand", "format", "cluster"].includes(el.dataset.siteScope)) {
+    S.modal[el.dataset.siteScope] = el.value;
+    renderSiteScope();
+    return;
+  }
 
   if (el.id === "project-file") {
     const file = el.files[0];
