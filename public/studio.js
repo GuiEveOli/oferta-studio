@@ -28,16 +28,15 @@ const uid = () =>
   typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
     : "el-" + Date.now().toString(36) + "-" + (++idCounter).toString(36);
-const BANNER_PRESETS = window.BANNER_TEMPLATE_PRESETS;
-const FORMATS = BANNER_PRESETS.formats;
+const DEFAULT_SITE_FORMAT = window.OFERTA_PRESETS.banners.defaultFormat;
 const bannerPresets = (brand = S.brand) => window.resolveBannerPresets(brand);
 const boardFormat = (b) =>
-  bannerPresets(b?.brand || S.brand).formats[b?.format || "vertical"] ||
-  FORMATS.vertical;
+  bannerPresets(b?.brand || S.brand).formats[b?.format || DEFAULT_SITE_FORMAT] ||
+  window.BANNER_TEMPLATE_PRESETS.formats[DEFAULT_SITE_FORMAT];
 const S = {
   brand: "superkoch",
   workspace: "site",
-  format: "vertical",
+  format: DEFAULT_SITE_FORMAT,
   view: "import",
   report: null,
   catalogSource: null,
@@ -400,7 +399,7 @@ function formatsView() {
     .filter((f) => !f.hidden)
     .map(
       (f) =>
-        `<article class="format-card ${editorFormatKey(S.format) === editorFormatKey(f.id) ? "is-selected" : ""}" data-action="choose-format" data-format="${f.id}"><div class="format-image"><img src="${f.preview}" alt="Layout ${f.name}"></div><h3>${f.cardName || f.name}</h3><p>${f.description || `${f.width} × ${f.height} px`}</p><button class="btn primary" data-action="choose-format" data-format="${f.id}">Usar este formato ${ico("arrow-right")}</button></article>`,
+        `<article class="format-card ${editorFormatKey(S.format) === editorFormatKey(f.id) ? "is-selected" : ""}" data-action="choose-format" data-format="${f.id}"><div class="format-image"><img src="${h(f.preview)}" alt="Layout ${h(f.name)}"></div><h3>${h(f.cardName || f.name)}</h3><p>${h(f.description) || `${f.width} × ${f.height} px`}</p><button class="btn primary" data-action="choose-format" data-format="${f.id}">Usar este formato ${ico("arrow-right")}</button></article>`,
     )
     .join("")}</div>${importSummary()}`;
 }
@@ -470,7 +469,7 @@ function updateSelectionBar() {
   $("#selection-bar").innerHTML =
     `<div><strong>${n} ${n === 1 ? "produto selecionado" : "produtos selecionados"}</strong><small>${n ? "Um criativo para cada oferta." : "Marque os produtos que você quer diagramar."}</small></div><div style="display:flex;gap:10px">${n ? '<button class="btn ghost small" style="color:var(--ui-bacaad)" data-action="clear-selection">Limpar</button>' : ""}<button class="btn primary" data-action="open-formats" ${!n ? "disabled" : ""}>Escolher formato ${n || ""} ${n === 1 ? "criativo" : "criativos"}${ico("arrow-right")}</button></div>`;
 }
-function defaultTheme(format = "vertical") {
+function defaultTheme(format = DEFAULT_SITE_FORMAT) {
   const theme = {
     stylePreset: "encarte",
     backgroundMode: "template",
@@ -484,8 +483,8 @@ function defaultTheme(format = "vertical") {
         ?.backgroundEnd || "#073381",
     gradient: true,
     priceColor: "#ff0800",
-    ctaColor: ["panoramic", "email"].includes(format) ? "#ffce00" : "#ff0800",
-    ctaTextColor: ["panoramic", "email"].includes(format) ? "#ff0800" : "#ffffff",
+    ctaColor: "#ff0800",
+    ctaTextColor: "#ffffff",
     textColor: "#ffffff",
   };
   const creative = brandProfile().creative;
@@ -493,7 +492,7 @@ function defaultTheme(format = "vertical") {
     const { priceShape, fontFamily, ...colors } = creative;
     Object.assign(theme, colors);
   }
-  return theme;
+  return { ...theme, ...bannerPresets().formats[format]?.theme };
 }
 function baseNodes(p) {
   return [
@@ -503,15 +502,14 @@ function baseNodes(p) {
       label: "Nome do produto",
       role: "name",
       text: p.displayName || p.name,
-      ...bannerPresets().layouts.vertical.name,
       fontFamily: "Cocogoose Pro",
       fontStyle: "bold",
       fill: "#ffffff",
-      align: "center",
+      align: "left",
       lineHeight: 1.02,
       shadowColor: "#142e69",
       shadowBlur: 3,
-      shadowOffsetY: 4,
+      shadowOffsetY: 3,
       rotation: 0,
       opacity: 1,
     },
@@ -520,9 +518,8 @@ function baseNodes(p) {
       type: "rect",
       role: "priceBand",
       label: "Faixa de preço",
-      ...bannerPresets().layouts.vertical.priceBand,
       fill: "#ff0800",
-      cornerRadius: 105,
+      roundedCorners: "right",
       rotation: 0,
       opacity: 1,
     },
@@ -532,7 +529,6 @@ function baseNodes(p) {
       role: "price",
       label: "Preço da oferta",
       value: p.price,
-      ...bannerPresets().layouts.vertical.price,
       fill: "#ffffff",
       rotation: 0,
       opacity: 1,
@@ -543,7 +539,6 @@ function baseNodes(p) {
       role: "productImage",
       label: "Imagem 1",
       src: p.image,
-      ...bannerPresets().productImages.vertical.byCount[1][0],
       rotation: 0,
       opacity: 1,
       flipX: false,
@@ -553,9 +548,7 @@ function baseNodes(p) {
       type: "rect",
       role: "ctaBand",
       label: "Fundo do botão",
-      ...bannerPresets().layouts.vertical.ctaBand,
       fill: "#ff0800",
-      cornerRadius: 50,
       rotation: 0,
       opacity: 1,
     },
@@ -565,7 +558,6 @@ function baseNodes(p) {
       role: "cta",
       label: "Chamada para ação",
       text: "VER OFERTA",
-      ...bannerPresets().layouts.vertical.cta,
       fontFamily: "Cocogoose Pro",
       fontStyle: "bold",
       fill: "#ffffff",
@@ -622,7 +614,7 @@ function switchOfferModel(offer, model) {
   offer.showLegal = saved?.showLegal ?? (model === "takePay");
   offer.offerLegal = saved?.offerLegal ?? OFFER_LEGAL;
 }
-function defaultNodes(p, offer = initialOffer(p), format = "vertical") {
+function defaultNodes(p, offer = initialOffer(p), format = DEFAULT_SITE_FORMAT) {
   const nodes = baseNodes({ ...p, price: offer.price });
   if (offer.model === "takePay") {
     const i = nodes.findIndex((n) => n.role === "price");
@@ -632,7 +624,6 @@ function defaultNodes(p, offer = initialOffer(p), format = "vertical") {
       role: "offerHeadline",
       label: "Leve / Pague",
       text: `LEVE ${offer.takeQty}\nPAGUE ${offer.payQty}`,
-      ...bannerPresets().layouts.vertical.offerHeadline,
       fontFamily: "Cocogoose Pro",
       fontStyle: "bold",
       fill: "#ffffff",
@@ -649,7 +640,6 @@ function defaultNodes(p, offer = initialOffer(p), format = "vertical") {
       role: "offerLegal",
       label: "Texto legal",
       text: offer.offerLegal,
-      ...bannerPresets().layouts.vertical.offerLegal,
       fontFamily: "Cocogoose Pro",
       fontStyle: "normal",
       fill: "#ffffff",
@@ -668,7 +658,6 @@ function defaultNodes(p, offer = initialOffer(p), format = "vertical") {
       label: "Porcentagem de desconto",
       value: offer.percentage,
       upTo: offer.upTo,
-      ...bannerPresets().layouts.vertical.offerDiscount,
       fill: "#ffffff",
       rotation: 0,
       opacity: 1,
@@ -684,7 +673,6 @@ function defaultNodes(p, offer = initialOffer(p), format = "vertical") {
         role: "clubBadge",
         label: "Selo Clube K",
         src: "/assets/clube-k.png",
-        ...bannerPresets().layouts.vertical.clubBadge,
         rotation: 0,
         opacity: 1,
       },
@@ -697,27 +685,24 @@ function defaultNodes(p, offer = initialOffer(p), format = "vertical") {
       n.fontStyle = "normal";
       n.letterSpacing = 0;
     }
-  const adapted = adaptFormatNodes(nodes, format);
-  if (brandProfile().creative) {
-    const theme = defaultTheme(format);
-    for (const n of adapted) {
+  const brand = brandProfile();
+  if (brand.creative) {
+    for (const n of nodes) {
       if (n.role === "priceBand") {
         n.type = "svg";
-        n.src = brandProfile().creative.priceShape;
-        n.fill = theme.priceColor;
+        n.src = brand.creative.priceShape;
       }
       if (["text", "price", "discount"].includes(n.type)) {
-        n.fontFamily = brandProfile().creative.fontFamily;
-        n.fontWeight = brandProfile().typography.fontWeight;
-        n.lineHeight = brandProfile().typography.lineHeight;
+        n.fontFamily = brand.creative.fontFamily;
+        n.fontWeight = brand.typography.fontWeight;
+        n.lineHeight = brand.typography.lineHeight;
       }
-      if (["price", "offerHeadline", "offerDiscount"].includes(n.role))
-        n.fill = theme.priceTextColor;
-      if (n.role === "ctaBand") n.fill = theme.ctaColor;
-      if (n.role === "cta") n.fill = theme.ctaTextColor;
       if (n.role === "name") n.shadowColor = "#700018";
     }
   }
+  const theme = defaultTheme(format);
+  for (const node of nodes) applyNodeColor(node, theme);
+  const adapted = adaptFormatNodes(nodes, format);
   const first = adapted.find((n) => n.role === "productImage"),
     images = [first, { ...first, id: uid(), label: "Imagem 2" }];
   adapted.splice(adapted.indexOf(first) + 1, 0, images[1]);
@@ -727,15 +712,13 @@ function defaultNodes(p, offer = initialOffer(p), format = "vertical") {
   });
   return adapted;
 }
-function productBoxes(format, count) {
-  const config =
-    bannerPresets().productImages[format] ||
-    bannerPresets().productImages.vertical;
+function productBoxes(format = DEFAULT_SITE_FORMAT, count) {
+  const config = bannerPresets().productImages[format];
   if (config.byCount)
     return config.byCount[count].map((b) => [b.x, b.y, b.width, b.height]);
   const { x, y, width: w, height: h } = config.area,
-    step = config.overlapStep,
-    stagger = config.stagger,
+    step = config.overlapStep ?? 0.7,
+    stagger = config.stagger ?? 0,
     slot = w / (1 + (count - 1) * step);
   return Array.from({ length: count }, (_, i) => [
     x + i * slot * step,
@@ -745,35 +728,16 @@ function productBoxes(format, count) {
   ]);
 }
 function adaptFormatNodes(nodes, format) {
-  if (format === "vertical") return nodes;
-  const pano = ["panoramic", "email"].includes(format),
-    layout = bannerPresets().layouts[format] || bannerPresets().layouts.mini;
+  const presets = bannerPresets();
+  const layout = presets.layouts[format];
   for (const n of nodes) {
-    const box = layout[n.role];
-    if (box) Object.assign(n, box);
-    if (n.role === "name") {
-      n.align = box?.align ?? (pano ? "center" : "left");
-      n.shadowBlur = pano ? 0 : 3;
-      n.shadowOffsetY = pano ? 0 : 3;
-    }
-    if (n.role === "priceBand") {
-      n.cornerRadius = box?.cornerRadius ?? n.height / 2;
-    }
-    if (n.role === "ctaBand") {
-      n.cornerRadius = n.height / 2;
-      if (pano) n.fill = "#ffce00";
-    }
-    if (n.role === "cta" && pano) n.fill = "#ff0800";
-    if (n.role === "productImage")
-      [n.x, n.y, n.width, n.height] = productBoxes(format, 1)[0];
+    Object.assign(n, layout[n.role]);
+    if (n.role === "priceBand" || n.role === "ctaBand")
+      n.cornerRadius ??= n.height / 2;
   }
-  // Mini places the call to action in front of the product image.
-  if (!pano) {
-    const cta = nodes.filter((n) => ["ctaBand", "cta"].includes(n.role));
-    nodes = nodes.filter((n) => !["ctaBand", "cta"].includes(n.role));
-    nodes.push(...cta);
-  }
-  return nodes;
+  if (!presets.formats[format].ctaOnTop) return nodes;
+  const isButton = n => n.role === "ctaBand" || n.role === "cta";
+  return [...nodes.filter(n => !isButton(n)), ...nodes.filter(isButton)];
 }
 const mechanicRoles = new Set([
   "price",
@@ -792,7 +756,7 @@ function syncOfferNodes(b) {
     .map((fresh) => {
       const old = b.offerDrafts[fresh.role];
       if (!old) {
-        if (fresh.type !== "image") fresh.fill = b.theme.textColor;
+        applyNodeColor(fresh, b.theme);
         return fresh;
       }
       const node = { ...old };
@@ -956,7 +920,7 @@ function responsiveFormats(b) {
 }
 
 function editorFormatKey(format, brand = S.brand) {
-  return bannerPresets(brand).formats[format]?.responsiveGroup || format || "vertical";
+  return bannerPresets(brand).formats[format]?.responsiveGroup || format || DEFAULT_SITE_FORMAT;
 }
 
 // Os modelos das pranchetas contêm apenas objetos, arrays e valores simples.
@@ -993,7 +957,6 @@ function initializeResponsiveBoard(b) {
       imageScale: 100,
       imageLayout: "original",
     };
-    applyThemeToBoard(version, version.theme);
     b.responsiveVersions[format] = captureResponsiveLayout(version);
   }
   synchronizeResponsiveBoard(b);
@@ -1145,7 +1108,7 @@ function current() {
 function historyEntry(b) {
   synchronizeResponsiveBoard(b);
   return copyBoardData({
-    format: b.format || "vertical",
+    format: b.format || DEFAULT_SITE_FORMAT,
     responsiveVersions: b.responsiveVersions,
     product: b.product,
     offer: b.offer,
@@ -1172,14 +1135,14 @@ function historyGo(direction) {
   const dest = to.get(b.id) || [];
   dest.push(historyEntry(b));
   to.set(b.id, dest);
-  const previousFormat = b.format || "vertical";
+  const previousFormat = b.format || DEFAULT_SITE_FORMAT;
   delete b.responsiveVersions;
   Object.assign(b, a.pop());
   b.preview = null;
   clearModelSelection();
 
-  if ((b.format || "vertical") !== previousFormat) {
-    S.format = b.format || "vertical";
+  if ((b.format || DEFAULT_SITE_FORMAT) !== previousFormat) {
+    S.format = b.format || DEFAULT_SITE_FORMAT;
     S.zoom = 0;
     render();
     return;
@@ -1466,22 +1429,20 @@ function renderProperties() {
   icons();
 }
 
-function panoramicBackgroundPanel(b) {
-  if (!["panoramic", "email"].includes(b.format)) return null;
+function backgroundPanel(b) {
+  return bannerPresets(b.brand || S.brand).backgroundPanels[b.format] ?? null;
+}
 
+function activeBackgroundPanel(b) {
   const mode = b.theme.backgroundMode || "template";
-  const imageOnPanel =
-    mode === "image" && b.theme.backgroundTarget === "panel";
-
-  return mode === "template" || imageOnPanel
-    ? bannerPresets(b.brand || S.brand).backgroundPanels.panoramic
-    : null;
+  const imageOnPanel = mode === "image" && b.theme.backgroundTarget === "panel";
+  return mode === "template" || imageOnPanel ? backgroundPanel(b) : null;
 }
 
 function backgroundProperties(b) {
   const t = b.theme,
     mode = t.backgroundMode || "template";
-  const panelConfig = panoramicBackgroundPanel(b);
+  const panelConfig = activeBackgroundPanel(b);
   const hasPanel = Boolean(panelConfig);
   return `<label class="field"><span>Preset de cores</span><select data-background="preset" aria-label="Preset de cores"><option value="custom" disabled ${t.stylePreset === "custom" ? "selected" : ""}>Personalizado</option>${brandStylePresets()
     .map(
@@ -1512,7 +1473,7 @@ function backgroundProperties(b) {
         hasPanel ? "Cor da forma" : "Cor do fundo",
         t.background,
         'data-theme="background"',
-      )}${colorField("Fim do degradê", t.backgroundEnd, 'data-theme="backgroundEnd"')}</div><label class="toggle-row">Usar degradê<input type="checkbox" data-theme="gradient" ${t.gradient ? "checked" : ""}></label>${["panoramic", "email"].includes(b.format) ? `
+      )}${colorField("Fim do degradê", t.backgroundEnd, 'data-theme="backgroundEnd"')}</div><label class="toggle-row">Usar degradê<input type="checkbox" data-theme="gradient" ${t.gradient ? "checked" : ""}></label>${backgroundPanel(b) ? `
   <label class="field">
     <span>Aplicar imagem em</span>
     <select data-background="target" aria-label="Aplicar imagem em">
@@ -1608,13 +1569,9 @@ function applyBackgroundToAll() {
             : key === "backgroundImage"
               ? ""
               : theme[key]);
-    if (["panoramic", "email"].includes(source.format) && ["panoramic", "email"].includes(b.format)) {
-      theme.outsideColor = source.theme.outsideColor;
-    }
-    theme.backgroundTarget =
-      ["panoramic", "email"].includes(b.format)
-        ? source.theme.backgroundTarget ?? "canvas"
-        : "canvas";
+    const panel = backgroundPanel(b);
+    if (panel && backgroundPanel(source)) theme.outsideColor = source.theme.outsideColor;
+    theme.backgroundTarget = panel ? source.theme.backgroundTarget ?? "canvas" : "canvas";
     b.theme = theme;
     b.preview = null;
   }
@@ -1669,7 +1626,7 @@ async function addSceneBackground(st, b, failed) {
     const img = await loadImage(b.theme.backgroundImage);
     if (st.disposed || st.destroyed) return;
 
-    const cfg = panoramicBackgroundPanel(b);
+    const cfg = activeBackgroundPanel(b);
     const format = boardFormat(b);
     const options = backgroundImageOptions(
       img,
@@ -1754,7 +1711,7 @@ function setProductLayout(layout, record = true) {
   if (images.length < 2 || images.length > 3) return;
   if (record) snapshot(b);
   spacingRequests.set(b, (spacingRequests.get(b) || 0) + 1);
-  const [x, y, w, h] = productBoxes(b.format || "vertical", 1)[0],
+  const [x, y, w, h] = productBoxes(b.format || DEFAULT_SITE_FORMAT, 1)[0],
     padding = Math.min(
       bannerPresets().imageComposition.padding,
       w * bannerPresets().imageComposition.paddingRatio,
@@ -1837,8 +1794,7 @@ function loadCreativeFonts() {
 }
 function creativeFilename(b, format = S.exportFormat) {
   const number = b.exportNumber ?? (S.boards.indexOf(b) + 1),
-    label =
-      b.format === "vertical" || !b.format ? "Vertical" : boardFormat(b).name,
+    label = boardFormat(b).name,
     sku = String(b.product.sku).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
   return `${label} ${number} - ${sku}.${format}`;
 }
@@ -2547,7 +2503,7 @@ async function createScene(container, b, scale, interactive = false) {
       })
         : b.theme.background;
 
-  const cfg = panoramicBackgroundPanel(b);
+  const cfg = activeBackgroundPanel(b);
 
   if (cfg) {
     const panel = new fabric.Rect({
@@ -3194,7 +3150,7 @@ function openFormatConversion() {
   const board = current();
   if (!board) return;
 
-  const source = board.format || "vertical";
+  const source = board.format || DEFAULT_SITE_FORMAT;
   const formats = bannerPresets(board.brand || S.brand).formats;
   const count = S.boards.filter(
     (b) => editorFormatKey(b.format) === editorFormatKey(source),
@@ -3268,8 +3224,6 @@ async function convertSiteBoards(destination) {
         ensureOffer(b),
         destination
       );
-
-      applyThemeToBoard({ nodes: defaults }, theme);
 
       // Somente estes conteúdos podem vir da prancheta anterior.
       // Posições, fontes, tamanhos e cores ficam com o preset novo.
@@ -3365,13 +3319,13 @@ async function convertSiteBoards(destination) {
           return result;
         }
 
-        let sourceImages = presetImages(b.format || "vertical");
+        let sourceImages = presetImages(b.format || DEFAULT_SITE_FORMAT);
         const targetImages = presetImages(destination);
 
         // Pranchetas recém-criadas podem ter o valor de espaçamento salvo
         // antes de o espaçamento ser aplicado à posição das imagens.
         if (!useLayout && images.length > 1) {
-          const beforeGap = presetImages(b.format || "vertical", false);
+          const beforeGap = presetImages(b.format || DEFAULT_SITE_FORMAT, false);
           const distanceTo = (reference) => images.reduce(
             (total, node, index) => total + Math.abs(node.x - reference[index].x),
             0,
@@ -3382,7 +3336,7 @@ async function convertSiteBoards(destination) {
           }
         }
 
-        const [, , sourceWidth, sourceHeight] = productBoxes(b.format || "vertical", 1)[0];
+        const [, , sourceWidth, sourceHeight] = productBoxes(b.format || DEFAULT_SITE_FORMAT, 1)[0];
         const [, , targetWidth, targetHeight] = productBoxes(destination, 1)[0];
 
         images.forEach((node, index) => {
@@ -3580,7 +3534,7 @@ function setImageCount(count) {
     return;
   }
   b.imageScale = 100;
-  const boxes = productBoxes(b.format || "vertical", count);
+  const boxes = productBoxes(b.format || DEFAULT_SITE_FORMAT, count);
   images.forEach((n, i) => {
     [n.x, n.y, n.width, n.height] = boxes[i];
     n.label = "Imagem " + (i + 1);
@@ -3925,9 +3879,9 @@ ${counts.size ? `<fieldset><legend>Incluir versões de outros clusters</legend>
     <span>${h(cluster)} · ${count} de ${n}</span>
     <input type="checkbox" data-export-cluster="${h(cluster)}" ${S.modal.clusters.has(cluster) ? "checked" : ""}>
   </label>`).join("")}</fieldset>` : ""}
-<p class="hint">
-  Banner Promoção inclui as versões Desktop e Mobile.
-</p>
+${S.boards.some(b => S.exportSelected.has(b.id) && responsiveFormats(b).length)
+  ? '<p class="hint">Os banners responsivos incluem todas as versões vinculadas.</p>'
+  : ""}
 
 <div class="export-grid">
   ${S.boards.map((b, i) => `
@@ -4454,8 +4408,7 @@ async function doExport(destination = "queue") {
             "Seu navegador não suporta este formato. Escolha PNG ou JPG.",
           );
         const name = creativeFilename(b, fmt);
-        const formatName =
-          !b.format || b.format === "vertical" ? "Vertical" : boardFormat(b).name;
+        const formatName = boardFormat(b).name;
 
         const { preview, ...board } = b;
         if (includeProject && S.siteProject && !archive) {
@@ -4780,7 +4733,7 @@ function showHelp() {
       [
         "2",
         "Escolha formato e produtos",
-        "Escolha Vertical (720 × 1281), Panorâmico (1512 × 720) ou Mini (720 × 288). Filtre pela capa/cluster e busque por nome ou SKU. Normal usa K e Club Koch usa N com selo. MercaPromo Pague e Leve usa as quantidades com selo e texto legal; Pague e Leve usa as mesmas quantidades e texto legal, sem selo. Selecione quantas ofertas quiser.",
+        "Filtre pela capa/cluster, busque por nome ou SKU e escolha o formato dos criativos. Normal usa K e Club Koch usa N com selo. MercaPromo Pague e Leve usa as quantidades com selo e texto legal; Pague e Leve usa as mesmas quantidades e texto legal, sem selo. Selecione quantas ofertas quiser.",
       ],
       [
         "3",
@@ -5427,7 +5380,7 @@ async function action(el, event) {
         snapshot();
         current().theme = {
           ...current().theme,
-          backgroundMode: panoramicBackgroundPanel(current()) ? "template" : "color",
+          backgroundMode: activeBackgroundPanel(current()) ? "template" : "color",
           backgroundImage: "",
         };
         current().preview = null;
@@ -5575,16 +5528,17 @@ async function action(el, event) {
   }
   
 }
+function applyNodeColor(node, theme) {
+  if (node.role === "priceBand") node.fill = theme.priceColor;
+  if (node.role === "ctaBand") node.fill = theme.ctaColor;
+  if (node.role === "cta") node.fill = theme.ctaTextColor || theme.textColor;
+  if (["name", "offerLegal"].includes(node.role)) node.fill = theme.textColor;
+  if (["price", "offerHeadline", "offerDiscount"].includes(node.role))
+    node.fill = theme.priceTextColor || theme.textColor;
+}
 function applyThemeToBoard(b, t) {
   b.theme = { ...t };
-  b.nodes.forEach((n) => {
-    if (n.role === "priceBand") n.fill = t.priceColor;
-    if (n.role === "ctaBand") n.fill = t.ctaColor;
-    if (n.role === "cta") n.fill = t.ctaTextColor || t.textColor;
-    if (["name", "offerLegal"].includes(n.role)) n.fill = t.textColor;
-    if (["price", "offerHeadline", "offerDiscount"].includes(n.role))
-      n.fill = t.priceTextColor || t.textColor;
-  });
+  for (const node of b.nodes) applyNodeColor(node, t);
 }
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-action]");
@@ -5921,14 +5875,14 @@ function updateProperty(el, refresh) {
     const t = { ...b.theme, [key]: value };
     if (["background", "backgroundEnd"].includes(key)) t.stylePreset = "custom";
     const isBackgroundColor = ["background", "backgroundEnd", "gradient"].includes(key);
-    const isPanoramicTemplate =
-      ["panoramic", "email"].includes(b.format) &&
+    const isPanelTemplate =
+      backgroundPanel(b) &&
       (!t.backgroundMode || t.backgroundMode === "template");
 
     if (
       isBackgroundColor &&
       t.backgroundMode !== "image" &&
-      !isPanoramicTemplate
+      !isPanelTemplate
     ) {
       t.backgroundMode = "color";
     }

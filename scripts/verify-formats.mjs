@@ -28,3 +28,64 @@ for(const [format,width,height] of [['vertical',720,1281],['panoramic',1512,720]
  if(format==='panoramic'){assert.equal(result.stage.backgroundColor,'#f6f7f8');assert.equal(result.stage.objects[0].width,920)}
 }
 console.log('Format checks passed: layout bounds for all offer models, 1–3 product slots, artboard alignment, exact export dimensions and panoramic panel.');
+
+// Um ID novo deve herdar a aparência completa, inclusive durante a conversão.
+run(`
+  window.registerSiteFormat({
+    id: 'vitrine', name: 'Vitrine', extends: 'panoramic',
+    width: 1600, height: 800,
+    layout: { priceBand: { roundedCorners: 'all', cornerRadius: 22 } },
+    backgroundPanel: { width: 950 },
+    byBrand: { komprao: { layout: { name: { y: 90 } } } },
+  });
+  window.registerSiteFormat({
+    id: 'exclusivo', name: 'Exclusivo', extends: 'mini', brands: ['komprao']
+  });
+  render = () => {};
+  toast = () => {};
+  openModal = html => { globalThis.dialog = html; };
+  closeModal = () => { S.modal = null; };
+  loadImage = async () => ({naturalWidth:200, naturalHeight:250});
+  S.format = 'mini';
+  S.boards = [makeBoard(product)];
+  openFormatConversion();
+`);
+assert.match(c.dialog, /data-format="vitrine"/);
+assert.doesNotMatch(c.dialog, /data-format="exclusivo"/);
+assert.match(run('formatsView()'), /data-format="vitrine"/);
+assert.doesNotMatch(run('formatsView()'), /data-format="exclusivo"/);
+await run("convertSiteBoards('vitrine')");
+assert.equal(run('current().format'), 'vitrine');
+assert.equal(run("creativeFilename(current(), 'png')"), 'Vitrine 1 - 1.png');
+assert.equal(run('current().theme.ctaColor'), '#ffce00');
+assert.equal(run("current().nodes.find(n=>n.role==='cta').fill"), '#ff0800');
+assert.equal(run("current().nodes.find(n=>n.role==='priceBand').cornerRadius"), 22);
+assert.equal(run("current().nodes.find(n=>n.role==='priceBand').roundedCorners"), 'all');
+assert.match(run('backgroundProperties(current())'), /Somente na forma/);
+assert.equal(run('activeBackgroundPanel(current()).width'), 950);
+assert.equal(run('bannerPresets().backgroundPanels.panoramic.width'), 920);
+const scene = await run('createScene({replaceChildren(){}}, current(), 1, false)');
+await scene.ready;
+assert.equal(scene.stage.options.width, 1600);
+assert.equal(scene.stage.options.height, 800);
+assert.equal(scene.stage.objects[0].width, 950);
+run("current().theme.backgroundMode='image';current().theme.backgroundTarget='canvas'");
+assert.equal(run('activeBackgroundPanel(current())'), null);
+run("current().theme.backgroundTarget='panel'");
+assert.equal(run('activeBackgroundPanel(current()).width'), 950);
+run(`
+  fabric.FabricImage = class { constructor(image, options) { Object.assign(this, options); } };
+  current().theme.backgroundImage = '/fundo.png';
+`);
+const masked = await run('createScene({replaceChildren(){}},current(),1,false)');
+await masked.ready;
+assert.equal(masked.failed.length, 0);
+assert.equal(masked.stage.objects[1].clipPath.width, 950);
+assert.equal(masked.stage.objects[1].clipPath.left, -40);
+run("S.brand='komprao';S.format='vitrine';S.boards=[makeBoard(product)]");
+assert.match(run('formatsView()'), /data-format="exclusivo"/);
+assert.equal(run("current().nodes.find(n=>n.role==='name').y"), 90);
+assert.equal(run("current().nodes.find(n=>n.role==='price').x"), -63);
+assert.equal(run("current().nodes.find(n=>n.role==='priceBand').type"), 'svg');
+assert.equal(run('current().theme.ctaColor'), '#FDD000');
+console.log('Novo formato verificado na seleção, conversão, renderização, máscara, nome de exportação e nas duas bandeiras.');
