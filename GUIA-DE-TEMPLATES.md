@@ -17,6 +17,19 @@ Todos os presets editáveis ficam em **`public/presets.js`**. O editor, as prév
 
 ## Banners Site
 
+### Editor visual de layouts
+
+1. Em **Banners Site**, pressione **Alt + Shift + L** ou dê dois cliques no nome **Banners Site** no topo da página. Na tela de edição de criativos, também vale o clique duplo no nome da bandeira. Clique no ícone **Editor de layouts** que aparece ao lado.
+2. Selecione o formato que deseja calibrar. Para criar um derivado, selecione a base e clique em **Novo formato**. Defina o nome, um identificador único, a largura e a altura em pixels. As coordenadas da base são preservadas ao mudar o tamanho.
+3. Escolha a mecânica e a quantidade de imagens na prévia. Use as opções de selo e texto legal para enxergar e posicionar esses elementos. A oferta e o produto de demonstração servem apenas para a prévia.
+4. Selecione um elemento na lista ou na prancheta. Arraste a caixa ou a alça superior para mover, e os cantos para redimensionar. As setas movem 1 px e **Shift + seta** move 10 px. Para valores exatos, edite X, Y, largura e altura. Use **Ctrl + Z** e **Ctrl + Shift + Z** para desfazer e refazer fora dos campos de texto.
+5. Clique em **Gerar código** e escolha **Copiar código** ou **Baixar .js**. O arquivo contém um bloco completo de `window.registerSiteFormat(...)`.
+   - Para um formato novo, cole o bloco no fim de `public/presets.js`, depois da base. Ele herda a base por `extends` e fica disponível na bandeira ativa.
+   - Para um ajuste, substitua o bloco inteiro do mesmo identificador, na posição original. O nome é compartilhado. Medidas e estilos ficam em `byBrand` na bandeira ativa. Formatos derivados, como Email, herdam os ajustes da base nos campos que não sobrescrevem.
+6. Salve o arquivo, recarregue o Studio e crie um banner de teste. Para aplicar o preset a um criativo antigo, use a opção de restaurar layout.
+
+As posições das imagens de produto são independentes para cada quantidade. Ao mover a primeira imagem de um formato com área automática, o editor calcula as caixas de uma, duas e três imagens e as registra em `productImages.byCount`. As demais posições seguem com os valores que tinham na prévia.
+
 ### Criar um formato
 
 No final de `public/presets.js`, procure `COLE NOVOS FORMATOS DO SITE ABAIXO`. Cole um único bloco e use um `id` exclusivo. Este exemplo herda o Panorâmico e muda a altura, a posição do título e a largura do painel.
