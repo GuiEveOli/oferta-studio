@@ -801,7 +801,7 @@ window.PaidMedia = (() => {
     st.on("object:rotating", updateMeasures);
     st.on("object:scaling", ({ target }) => {
       const n = targetNode(target);
-      const preview = n?.type === "text" ? previewTextResize(target, n) : null;
+      const preview = previewNodeResize(target, n);
       syncTransformFields("data-pm-node", n, target, preview);
     });
     st.on("object:modified", ({ target }) => {
@@ -860,6 +860,7 @@ window.PaidMedia = (() => {
         enableRetinaScaling: interactive,
         renderOnAddRemove: false,
         preserveObjectStacking: true,
+        ...(interactive ? editorResizeOptions : {}),
         selection: false,
       });
       st.setViewportTransform([scale, 0, 0, scale, 0, 0]);

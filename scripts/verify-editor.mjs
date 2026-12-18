@@ -102,3 +102,40 @@ live.applyEditorObjects(canvas, objects, [moved]);
 assert.equal(existing.left, 249);
 assert.equal(live.sameContent(existing.editorModel, { ...moved, src: "/other.png" }), false);
 console.log("Edição contínua, histórico e reutilização da imagem verificados.");
+
+// Exercite os controles da versão do Fabric distribuída com o Studio.
+vm.runInContext(fs.readFileSync("public/vendor/fabric.min.js", "utf8"), live);
+const resizeOptions = vm.runInContext("editorResizeOptions", live);
+const imageSize = { width: 400, height: 240 };
+const imageModel = { id: "foto", type: "image", x: 0, y: 0, width: 200, height: 120 };
+function imageGroup(model) {
+  const photo = new live.fabric.Rect({ ...imageSize, strokeWidth: 0 });
+  return live.fittedGroup(model, photo, imageSize, true);
+}
+for (const [handle, shift] of [
+  ["br", false], ["br", true], ["mr", false], ["mb", false], ["mr", true],
+]) {
+  const group = imageGroup(imageModel);
+  group.canvas = {
+    ...resizeOptions, getZoom: () => 1, getRetinaScaling: () => 1,
+    viewportTransform: [1, 0, 0, 1, 0, 0], fire() {},
+  };
+  const transform = {
+    target: group, corner: handle, original: { scaleX: 1, scaleY: 1 },
+    originX: handle === "mb" ? "center" : "left",
+    originY: handle === "mr" ? "center" : "top",
+  };
+  group.controls[handle].actionHandler({ shiftKey: shift }, transform, 90, 170);
+  if (handle === "br" && shift) near(group.scaleX, group.scaleY);
+  else assert.notEqual(group.scaleX, group.scaleY);
+  if (handle === "mr") near(group.scaleY, 1);
+  if (handle === "mb") near(group.scaleX, 1);
+
+  const box = live.previewNodeResize(group, imageModel);
+  const photo = group.item(1);
+  near(photo.scaleX * group.scaleX, photo.scaleY * group.scaleY);
+  const final = imageGroup({ ...imageModel, ...box });
+  const previewMatrix = photo.calcTransformMatrix();
+  final.item(1).calcTransformMatrix().forEach((v, i) => near(v, previewMatrix[i]));
+}
+console.log("Quinas livres, Shift proporcional e encaixe durante o arraste verificados.");
