@@ -45,7 +45,21 @@ window.PaidMediaLayout = {
       next.y=Math.max(0,Math.min(format.height-h*next.scale/100,oldFrame.y+oldFrame.height/2-h*next.scale/200));
     }
     board.layout=next;const after=this.slots(format,board,count);
-    board.nodes.forEach(n=>{const a=before[n.slot],b=after[n.slot];if(!a||!b)return;const sx=b.width/a.width,sy=b.height/a.height;n.x=b.x+(n.x-a.x)*sx;n.y=b.y+(n.y-a.y)*sy;n.width*=sx;n.height*=sy;if(n.wrapWidth)n.wrapWidth*=sx;if(n.maxTextHeight)n.maxTextHeight*=sy;if(n.flowOffsetY)n.flowOffsetY*=sy;if(n.fontSize)n.fontSize*=Math.min(b.width/629,b.height/377)/Math.min(a.width/629,a.height/377)});
+    for (const node of board.nodes) {
+      const a = before[node.slot], b = after[node.slot];
+      if (!a || !b) continue;
+      const sx = b.width / a.width, sy = b.height / a.height;
+      node.x = b.x + (node.x - a.x) * sx;
+      node.y = b.y + (node.y - a.y) * sy;
+      node.width *= sx;
+      node.height *= sy;
+      if (node.wrapWidth) node.wrapWidth *= sx;
+      if (node.maxTextHeight) node.maxTextHeight *= sy;
+      if (node.flowOffsetY) node.flowOffsetY *= sy;
+      if (node.manualOffsetY) node.manualOffsetY *= sy;
+      if (node.fontSize)
+        node.fontSize *= Math.min(b.width / 629, b.height / 377) / Math.min(a.width / 629, a.height / 377);
+    }
     return true;
   }
 };

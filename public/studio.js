@@ -954,14 +954,18 @@ function updateMechanic(el, refresh) {
     }
   }
   if (o[key] === value) return;
-  snapshot();
+  snapshot(b, refresh ? null : el);
   if (key === "model") switchOfferModel(o, value);
   else o[key] = value;
   syncOfferNodes(b);
   clearModelSelection();
   drawStage();
-  renderBoardList();
+  syncBoardPriceLabel(b);
   if (refresh) renderProperties();
+}
+function syncBoardPriceLabel(b) {
+  const label = $("#board-price-" + b.id);
+  if (label) label.textContent = offerLabel(b.product, b.offer);
 }
 function updateBoardPrice(b, value) {
   ensureOffer(b).price = value;
@@ -1194,8 +1198,13 @@ function historyEntry(b) {
   });
 }
 
-function snapshot(b = current()) {
-  if (!b) return;
+// Uma edição contínua de campo ou controle deslizante ocupa um passo no histórico.
+let siteField;
+document.addEventListener("change", () => { siteField = null; });
+document.addEventListener("focusout", () => { siteField = null; });
+function snapshot(b = current(), field) {
+  if (!b || (field && siteField === field)) return;
+  siteField = field;
   const a = S.history.get(b.id) || [];
   a.push(historyEntry(b));
   if (a.length > 40) a.shift();
@@ -1204,6 +1213,7 @@ function snapshot(b = current()) {
   updateUndoButtons();
 }
 function historyGo(direction) {
+  siteField = null;
   const b = current();
   if (!b) return;
   const from = direction === "undo" ? S.history : S.future,
@@ -1411,7 +1421,7 @@ function renderBoardList() {
               ${h(b.product.cluster)} · ${h(boardFormat(b).name)}
             </small>
 
-            <small style="font-size: 10px;">
+            <small id="board-price-${b.id}" style="font-size: 10px;">
               ${h(offerLabel(b.product, b.offer))}
             </small>
           </span>
@@ -2073,7 +2083,7 @@ async function svgShapeSource(src) {
   }
   return svgShapeSources.get(src);
 }
-async function sceneNode(n, interactive, failed) {
+async function sceneNode(n, interactive, failed, loadedImage) {
   if (n.type === "svg") {
     try {
       const result = await fabric.loadSVGFromString(
@@ -2254,7 +2264,7 @@ async function sceneNode(n, interactive, failed) {
   if (n.type === "image") {
     let children;
     try {
-      const img = await loadImage(n.src),
+      const img = loadedImage || await loadImage(n.src),
         size = fitImage(img, n.width, n.height);
       children = [
         new fabric.FabricImage(img, {
@@ -2346,14 +2356,14 @@ function scaleProductNodes(images, factor) {
     n.height *= factor;
   }
 }
-function setProductScale(value, record = true) {
+function setProductScale(value, record = true, field) {
   const b = current(),
     percent = Number(value);
   if (!b || !Number.isFinite(percent) || percent < 25 || percent > 250) return;
   const images = b.nodes.filter((n) => n.role === "productImage");
   if (!images.length || Math.abs((b.imageScale ?? 100) - percent) < 0.0001)
     return;
-  if (record) snapshot(b);
+  if (record) snapshot(b, field);
   const factor = percent / (b.imageScale ?? 100);
   spacingRequests.set(b, (spacingRequests.get(b) || 0) + 1);
   scaleProductNodes(images, factor);
@@ -2406,7 +2416,154 @@ function previewTextResize(object, node, parentScaleX = 1, parentScaleY = 1) {
   object.dirty = true;
   return { width, height, fontSize };
 }
+// As medidas são sempre as da prancheta, independentemente do zoom do Fabric.
+function syncTransformFields(attribute, node, object, resized) {
+  if (!node) return;
+  const values = object ? {
+    x: object.left,
+    y: object.top,
+    width: node.width * Math.abs(object.scaleX),
+    height: node.height * Math.abs(object.scaleY),
+    rotation: object.angle,
+    ...resized,
+  } : node;
+  for (const key of ["x", "y", "width", "height", "rotation", "fontSize"]) {
+    if (!Number.isFinite(values[key])) continue;
+    const input = $(`[${attribute}="${key}"]`);
+    if (input && input !== document.activeElement) input.value = Math.round(values[key]);
+  }
+}
+
+function arrowStep(event) {
+  const step = event.shiftKey ? 10 : 1;
+  switch (event.key) {
+    case "ArrowLeft": return { x: -step, y: 0 };
+    case "ArrowRight": return { x: step, y: 0 };
+    case "ArrowUp": return { x: 0, y: -step };
+    case "ArrowDown": return { x: 0, y: step };
+  }
+}
+
+// Alça dedicada para mover textos pequenos e imagens com transparência.
+function addMoveHandle(object) {
+  object.controls.move = new fabric.Control({
+    x: 0, y: -0.5, offsetY: -17, sizeX: 30, sizeY: 16,
+    actionName: "drag", actionHandler: fabric.controlsUtils.dragHandler,
+    cursorStyle: "move",
+    render(ctx, x, y) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = "#2367df";
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-14, -6, 28, 12, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-6, 0);
+      ctx.lineTo(6, 0);
+      ctx.stroke();
+      ctx.restore();
+    },
+  });
+}
+
+// Posição e rotação podem mudar sem recriar a imagem ou medir o texto.
+function sameContent(previous, node) {
+  if (!previous) return false;
+  const keys = new Set([...Object.keys(previous), ...Object.keys(node)]);
+  for (const key of keys) {
+    if (["x", "y", "rotation", "opacity", "manualOffsetY"].includes(key)) continue;
+    if (previous[key] !== node[key]) return false;
+  }
+  return true;
+}
+
+function editorImage(object, node) {
+  if (node.type !== "image" || object?.editorModel?.src !== node.src) return;
+  return object?.getObjects?.().find(child => child.isType("Image"))?.getElement();
+}
+
+async function editorObjects(canvas, nodes, failed, build = sceneNode) {
+  const previous = new Map(canvas.getObjects().map(object => [object.modelId, object]));
+  return Promise.all(nodes.map(async source => {
+    const node = { ...source };
+    const old = previous.get(node.id);
+    if (sameContent(old?.editorModel, node)) return old;
+    const object = await build(node, true, failed, editorImage(old, node));
+    if (object) {
+      object.editorModel = node;
+      addMoveHandle(object);
+    }
+    return object;
+  }));
+}
+
+// Só altera a cena visível quando todas as camadas estão prontas.
+function applyEditorObjects(canvas, objects, nodes) {
+  const models = new Map(nodes.map(node => [node.id, node]));
+  const next = new Set(objects);
+  const removed = canvas.getObjects().filter(object => !next.has(object));
+  if (removed.length) canvas.remove(...removed);
+  const current = canvas.getObjects();
+  objects.forEach((object, index) => {
+    if (current[index] !== object) {
+      if (object.canvas === canvas) {
+        canvas.moveObjectTo(object, index);
+        current.splice(current.indexOf(object), 1);
+      } else {
+        canvas.insertAt(index, object);
+      }
+      current.splice(index, 0, object);
+    }
+    const node = models.get(object.modelId);
+    if (!node) return;
+    if (object.left === node.x && object.top === node.y && object.angle === (node.rotation || 0)
+        && object.opacity === (node.opacity ?? 1) && object.scaleX === 1 && object.scaleY === 1) return;
+    object.set({
+      left: node.x, top: node.y, angle: node.rotation || 0,
+      scaleX: 1, scaleY: 1, opacity: node.opacity ?? 1,
+    });
+    object.setCoords();
+  });
+}
+
+
+function bindEditorFeedback(st, redraw) {
+  const outline = document.createElement("div");
+  outline.className = "editor-object-hover";
+  outline.hidden = true;
+  st.wrapperEl.append(outline);
+  const hide = () => { outline.hidden = true; };
+  st.on("mouse:over", ({ target }) => {
+    if (!target?.modelId || !target.selectable || st.transforming ||
+        st.getActiveObjects().includes(target)) return hide();
+    const start = target.getCoords()[0].transform(st.viewportTransform);
+    const zoom = st.getZoom();
+    Object.assign(outline.style, {
+      left: start.x + "px", top: start.y + "px",
+      width: target.getScaledWidth() * zoom + "px",
+      height: target.getScaledHeight() * zoom + "px",
+      transform: `rotate(${target.angle}deg)`,
+    });
+    outline.hidden = false;
+  });
+  st.on("mouse:out", hide);
+  st.on("mouse:down", hide);
+  st.on("object:removed", hide);
+  st.on("before:transform", () => { st.transforming = true; });
+  st.on("mouse:up", () => {
+    st.transforming = false;
+    if (st.redrawAfterDrag) {
+      st.redrawAfterDrag = false;
+      redraw();
+    }
+  });
+}
+
 function bindSceneEvents(st, b) {
+  bindEditorFeedback(st, drawStage);
   const syncSelection = () => {
     if (st.restoringSelection || st.disposed || stage !== st || current() !== b)
       return;
@@ -2441,15 +2598,19 @@ function bindSceneEvents(st, b) {
   st.on("selection:updated", syncSelection);
   st.on("selection:cleared", syncSelection);
   st.on("object:moving", ({ target: o }) => {
-    if (!S.guides) return;
     const n = b.nodes.find((n) => n.id === o.modelId);
     if (!n) return;
+    if (!S.guides) return syncTransformFields("data-node", n, o);
     const x = (boardFormat(b).width - n.width * Math.abs(o.scaleX)) / 2,
       y = (boardFormat(b).height - n.height * Math.abs(o.scaleY)) / 2;
     if (Math.abs(o.left - x) < 7) o.set("left", x);
     if (Math.abs(o.top - y) < 7) o.set("top", y);
+    syncTransformFields("data-node", n, o);
   });
-  st.on("object:scaling", ({ target, transform }) => {
+  st.on("object:rotating", ({ target }) => {
+    syncTransformFields("data-node", b.nodes.find(n => n.id === target.modelId), target);
+  });
+  st.on("object:scaling", ({ target }) => {
     const objects = target.isType("ActiveSelection")
         ? target.getObjects()
         : [target],
@@ -2457,16 +2618,9 @@ function bindSceneEvents(st, b) {
       py = target.isType("ActiveSelection") ? target.scaleY : 1;
     for (const object of objects) {
       const n = b.nodes.find((n) => n.id === object.modelId);
-      if (n?.type === "text") {
-        const preview = previewTextResize(object, n, px, py);
-        if (preview && S.selectedNode === n.id) {
-          for (const [key, value] of Object.entries(preview)) {
-            const input = $(`[data-node="${key}"]`);
-            if (input && input !== document.activeElement)
-              input.value = Math.round(value);
-          }
-        }
-      }
+      const preview = n?.type === "text" ? previewTextResize(object, n, px, py) : null;
+      if (n && S.selectedNode === n.id)
+        syncTransformFields("data-node", n, object, preview);
     }
     st.requestRenderAll();
   });
@@ -2474,16 +2628,19 @@ function bindSceneEvents(st, b) {
     if (st.pendingCommit) return;
     st.pendingCommit = true;
     queueMicrotask(() => {
+      st.pendingCommit = false;
       if (st.disposed || stage !== st || current() !== b) return;
       snapshot(b);
       const objects = o.isType("ActiveSelection") ? [...o.getObjects()] : [o],
         ids = objects.map((o) => o.modelId).filter(Boolean);
       // Releasing an ActiveSelection converts its children back to artboard coordinates.
-      st.restoringSelection = true;
-      try {
-        st.discardActiveObject();
-      } finally {
-        st.restoringSelection = false;
+      if (o.isType("ActiveSelection")) {
+        st.restoringSelection = true;
+        try {
+          st.discardActiveObject();
+        } finally {
+          st.restoringSelection = false;
+        }
       }
       for (const object of objects) {
         const n = b.nodes.find((n) => n.id === object.modelId);
@@ -2497,9 +2654,8 @@ function bindSceneEvents(st, b) {
         n.rotation = object.angle;
       }
       setModelSelection(ids);
-      b.preview = null;
       drawStage();
-      renderProperties();
+      syncTransformFields("data-node", nodeById());
     });
   });
   st.on("mouse:dblclick", ({ target: o }) => {
@@ -2608,7 +2764,9 @@ async function createScene(container, b, scale, interactive = false) {
   const fonts = loadCreativeFonts();
   const ready = Promise.all([fonts, addSceneBackground(st, b, failed)])
     .then(() =>
-      Promise.all(stackedNodes(b).map((n) => sceneNode(n, interactive, failed))),
+      interactive
+        ? editorObjects(st, stackedNodes(b), failed)
+        : Promise.all(stackedNodes(b).map(n => sceneNode(n, false, failed))),
     )
     .then((nodes) => {
       if (st.disposed || st.destroyed) return;
@@ -2646,33 +2804,113 @@ async function createScene(container, b, scale, interactive = false) {
     });
   return { stage: st, ready, failed };
 }
-async function drawStage() {
-  if (!$("#fabric-container") || !current()) return;
-  synchronizeResponsiveBoard(current());
-  const version = ++stageVersion;
-  const previousStage = stage;
-  stage = null;
-  previousStage?.dispose();
-  const b = current(),
-    zoom = calcZoom();
+let stageFrame, previewTimer;
+
+function drawStage() {
+  const board = current();
+  if (!$("#fabric-container") || !board) return;
+  board.preview = null;
+  if (stage?.siteBoard === board) stage.previewPending = true;
+  clearTimeout(previewTimer);
+  stageVersion++;
+  if (stageFrame) return;
+  stageFrame = requestAnimationFrame(() => {
+    stageFrame = null;
+    paintStage().catch(error => toast(error.message));
+  });
+}
+
+function backgroundSettings(board) {
+  const t = board.theme;
+  return [t.background, t.gradient, t.backgroundEnd, t.outsideColor,
+    t.backgroundMode, t.backgroundImage, t.backgroundFit, t.backgroundTarget];
+}
+
+async function paintStage() {
+  const host = $("#fabric-container");
+  const b = current();
+  if (!host || !b || S.workspace !== "site") return;
+  synchronizeResponsiveBoard(b);
+  const version = stageVersion;
+  const zoom = calcZoom();
+  const format = boardFormat(b);
+  const background = backgroundSettings(b);
   const wrap = $("#artboard-wrapper");
-  wrap.style.width = boardFormat(b).width * zoom + "px";
-  wrap.style.height = boardFormat(b).height * zoom + "px";
+  wrap.style.width = format.width * zoom + "px";
+  wrap.style.height = format.height * zoom + "px";
   $("#zoom-label").textContent = Math.round(zoom * 100) + "%";
   $("#canvas-caption").textContent =
     String(S.active + 1).padStart(2, "0") + " · " + b.product.name;
-  const r = await createScene("fabric-container", b, zoom, true);
-  if (version !== stageVersion) {
-    r.stage.dispose();
-    return;
-  }
-  stage = r.stage;
   updateUndoButtons();
-  await r.ready;
-  if (version !== stageVersion) return;
-  selectNodes(S.selectedNodes, false);
-  updatePreview(b);
+
+  const st = stage;
+  if (st?.siteBoard === b && st.siteFormat === b.format && st.siteHost === host &&
+      st.siteGuides === S.guides && st.getZoom() === zoom) {
+    if (!st.sceneReady) return;
+    if (st.transforming) {
+      st.redrawAfterDrag = true;
+      return;
+    }
+    const failed = [];
+    const previous = st.getObjects();
+    let base = previous.filter(o => !o.modelId && !o.excludeFromExport);
+    const guides = previous.filter(o => o.excludeFromExport);
+    let color = st.backgroundColor;
+    if (background.some((item, i) => item !== st.siteBackground[i])) {
+      base = [];
+      const layer = { add: object => base.push(object) };
+      setSceneBackground(layer, format, b.theme, activeBackgroundPanel(b));
+      await addSceneBackground(layer, b, failed);
+      color = layer.backgroundColor;
+    }
+    const objects = await editorObjects(st, stackedNodes(b), failed);
+    if (version !== stageVersion || stage !== st || current() !== b) return;
+    if (st.transforming) {
+      st.redrawAfterDrag = true;
+      return;
+    }
+    // A seleção múltipla mantém coordenadas relativas até ser desagrupada.
+    st.restoringSelection = true;
+    try {
+      const active = st.getActiveObject();
+      if (active && (!objects.includes(active) || active.modelId !== S.selectedNode))
+        st.discardActiveObject();
+      st.backgroundColor = color;
+      st.siteBackground = background;
+      applyEditorObjects(st, [...base, ...objects.filter(Boolean), ...guides], b.nodes);
+    } finally {
+      st.restoringSelection = false;
+    }
+  } else {
+    stage = null;
+    st?.dispose();
+    const result = await createScene(host, b, zoom, true);
+    if (version !== stageVersion) {
+      result.stage.dispose();
+      return;
+    }
+    stage = result.stage;
+    Object.assign(stage, {
+      siteBoard: b, siteHost: host, siteFormat: b.format, siteGuides: S.guides,
+      siteBackground: background,
+    });
+    await result.ready;
+    if (stage !== result.stage || current() !== b) return;
+    if (version !== stageVersion) {
+      drawStage();
+      return;
+    }
+  }
+  if (S.selectedNode !== stage.getActiveObject()?.modelId)
+    selectNodes(S.selectedNodes, false);
+  syncTransformFields("data-node", nodeById());
+  stage.previewPending = false;
+  stage.renderAll();
+  previewTimer = setTimeout(() => {
+    if (version === stageVersion && current() === b && !stage?.transforming) updatePreview(b);
+  }, 160);
 }
+
 function setModelSelection(ids) {
   S.selectedNodes = [...new Set(ids)];
   S.selectedNode = S.selectedNodes.length === 1 ? S.selectedNodes[0] : null;
@@ -2986,6 +3224,7 @@ function updatePreview(b = current()) {
     b !== current() ||
     stage.boardId !== b.id ||
     !stage.sceneReady ||
+    stage.previewPending ||
     stage.disposed
   )
     return;
@@ -3093,7 +3332,7 @@ function render() {
     $("#app").innerHTML = editorView();
     renderBoardList();
     renderProperties();
-    requestAnimationFrame(() => drawStage());
+    drawStage();
   }
   icons();
   restoreScroll();
@@ -3520,7 +3759,7 @@ function spaceImageNodes(images, gap, loaded) {
     cursor += bounds[i].width + gap;
   });
 }
-async function setImageSpacing(value, record = true) {
+async function setImageSpacing(value, record = true, field) {
   const b = current(),
     gap = Number(value);
   if (
@@ -3533,7 +3772,7 @@ async function setImageSpacing(value, record = true) {
   if (images.length < 2) return;
   if (IMAGE_LAYOUTS.some(([id]) => id === b.imageLayout)) {
     if (b.imageSpacing === gap) return;
-    if (record) snapshot(b);
+    if (record) snapshot(b, field);
     spacingRequests.set(b, (spacingRequests.get(b) || 0) + 1);
     offsetLayoutImages(images, b.imageLayout, gap - (b.imageSpacing ?? 20));
     b.imageSpacing = gap;
@@ -3548,7 +3787,10 @@ async function setImageSpacing(value, record = true) {
   }
   const request = (spacingRequests.get(b) || 0) + 1;
   spacingRequests.set(b, request);
-  const results = await Promise.allSettled(images.map((n) => loadImage(n.src)));
+  const objects = stage?.siteBoard === b ? stage.getObjects() : [];
+  const results = await Promise.allSettled(images.map(n =>
+    editorImage(objects.find(o => o.modelId === n.id), n) || loadImage(n.src)
+  ));
   if (
     spacingRequests.get(b) !== request ||
     !images.every((n) => b.nodes.includes(n))
@@ -3565,7 +3807,7 @@ async function setImageSpacing(value, record = true) {
     proposed.every((n, i) => Math.abs(n.x - images[i].x) < 0.001)
   )
     return;
-  if (record) snapshot(b);
+  if (record) snapshot(b, field);
   images.forEach((n, i) => (n.x = proposed[i].x));
   b.imageSpacing = gap;
   b.preview = null;
@@ -5717,24 +5959,18 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     action({ dataset: { action: "delete-node" } });
   }
-  if (
-    ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) &&
-    S.selectedNodes.length
-  ) {
+  const step = arrowStep(e);
+  if (step && S.selectedNodes.length) {
     e.preventDefault();
     const nodes = selectedModels();
     if (!nodes.length) return;
-    snapshot();
-    const d = e.shiftKey ? 10 : 1;
-    nodes.forEach((n) => {
-      if (e.key === "ArrowUp") n.y -= d;
-      if (e.key === "ArrowDown") n.y += d;
-      if (e.key === "ArrowLeft") n.x -= d;
-      if (e.key === "ArrowRight") n.x += d;
-    });
-    current().preview = null;
+    if (!e.repeat) snapshot();
+    for (const node of nodes) {
+      node.x += step.x;
+      node.y += step.y;
+    }
     drawStage();
-    renderProperties();
+    syncTransformFields("data-node", nodeById());
   }
 });
 document.addEventListener("pointerdown", (e) => {
@@ -5763,8 +5999,8 @@ document.addEventListener("input", (e) => {
     renderBoardList();
   }
   if (el.id === "project-title") S.title = el.value;
-  if (el.hasAttribute("data-image-spacing")) setImageSpacing(el.value);
-  if (el.hasAttribute("data-product-scale")) setProductScale(el.value);
+  if (el.hasAttribute("data-image-spacing")) setImageSpacing(el.value, true, el);
+  if (el.hasAttribute("data-product-scale")) setProductScale(el.value, true, el);
   if (el.dataset.mechanic && el.tagName !== "SELECT" && el.type !== "checkbox")
     updateMechanic(el, false);
   if (
@@ -5909,11 +6145,11 @@ function updateProperty(el, refresh) {
       return;
     }
     if (b.product[key] === v) return;
-    snapshot();
+    snapshot(b, refresh ? null : el);
     b.product[key] = v;
     const headline = b.nodes.find((n) => n.role === "offerHeadline");
     if (headline) headline.text = `LEVE ${take}\nPAGUE ${pay}`;
-    renderBoardList();
+    syncBoardPriceLabel(b);
   } else if (el.dataset.node) {
     const n = nodeById();
     if (!n) return;
@@ -5950,7 +6186,7 @@ function updateProperty(el, refresh) {
       if (v === null) return toast("Informe um preço válido.");
     }
     if (n[key] === v) return;
-    snapshot();
+    snapshot(b, refresh ? null : el);
     n[key] = v;
     if (key === "text" && n.role === "offerLegal") ensureOffer(b).offerLegal = v;
     if (key === "fontFamily")
@@ -5968,7 +6204,7 @@ function updateProperty(el, refresh) {
               : 400;
     if (key === "value" && n.role === "price") {
       updateBoardPrice(b, v);
-      renderBoardList();
+      syncBoardPriceLabel(b);
     }
   } else if (el.dataset.role) {
     const key = el.dataset.role;
@@ -5980,11 +6216,11 @@ function updateProperty(el, refresh) {
       if (v === null) return toast("Informe um preço válido.");
     }
     if ((key === "price" ? n.value : n.text) === v) return;
-    snapshot();
+    snapshot(b, refresh ? null : el);
     if (key === "price") {
       n.value = v;
       updateBoardPrice(b, v);
-      renderBoardList();
+      syncBoardPriceLabel(b);
     } else {
       n.text = v;
       if (key === "offerLegal") ensureOffer(b).offerLegal = v;
@@ -5993,7 +6229,7 @@ function updateProperty(el, refresh) {
     const key = el.dataset.theme;
     if (key !== "gradient" && !/^#[a-f0-9]{6}$/i.test(value)) return;
     if (b.theme[key] === value) return;
-    snapshot();
+    snapshot(b, refresh ? null : el);
     const t = { ...b.theme, [key]: value };
     if (["background", "backgroundEnd"].includes(key)) t.stylePreset = "custom";
     const isBackgroundColor = ["background", "backgroundEnd", "gradient"].includes(key);

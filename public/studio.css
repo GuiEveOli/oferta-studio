@@ -3170,6 +3170,15 @@ svg.lucide {
   padding: 56px;
 }
 
+/* Contorno de interação fora do bitmap exportado. */
+.editor-object-hover {
+  position: absolute;
+  pointer-events: none;
+  transform-origin: top left;
+  outline: 1px dashed white;
+  box-shadow: 0 0 0 2px #2367df;
+}
+
 #artboard-wrapper #fabric-container {
   position: absolute;
   top: -48px;
