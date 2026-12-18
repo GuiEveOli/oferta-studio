@@ -1951,9 +1951,11 @@ function calcZoom() {
     )
   );
 }
-function fitImage(img, w, h) {
-  const s = Math.min(w / img.naturalWidth, h / img.naturalHeight);
-  return { width: img.naturalWidth * s, height: img.naturalHeight * s };
+function fitContent(box, size) {
+  const scale = Math.min(box.width / size.width, box.height / size.height);
+  const gap = box.width - size.width * scale;
+  const left = size.align === "left" ? 0 : size.align === "right" ? gap : gap / 2;
+  return { left, top: (box.height - size.height * scale) / 2, scaleX: scale, scaleY: scale };
 }
 // Limite aproximado de pixels decodificados. A prancheta ativa mantém suas
 // próprias referências mesmo se um item sair do cache.
@@ -2045,6 +2047,14 @@ function slotGroup(n, children, interactive) {
     layoutManager: new fabric.LayoutManager(new fabric.FixedLayout()),
   });
 }
+// Guarde a medida original no objeto do Fabric para recalcular o encaixe a cada movimento.
+function fittedGroup(node, content, size, interactive) {
+  content.set(fitContent(node, size));
+  const group = slotGroup(node, [content], interactive);
+  if (interactive) group.contentSize = size;
+  return group;
+}
+
 function textObject(text, n) {
   return new fabric.Textbox(text, {
     left: 0,
@@ -2151,8 +2161,7 @@ async function sceneNode(n, interactive, failed, loadedImage) {
         fontSize: fs * 0.49,
       });
     const w = cur.width + integer.width + cents.width + 12,
-      ht = integer.height,
-      sc = Math.min(n.width / w, n.height / ht);
+      ht = integer.height;
     cur.set({ left: 0, top: (ht - cur.height) / 2 });
     integer.set({ left: cur.width + 5, top: 0 });
     cents.set({
@@ -2160,18 +2169,10 @@ async function sceneNode(n, interactive, failed, loadedImage) {
       top: (ht - cents.height) / 2,
     });
     const price = new fabric.Group([cur, integer, cents], {
-        left: n.align === 'left'
-            ? 0
-            : n.align === 'right'
-            ? n.width - w * sc
-            : (n.width - w * sc) / 2,
-      top: (n.height - ht * sc) / 2,
-      scaleX: sc,
-      scaleY: sc,
       strokeWidth: 0,
       objectCaching: false,
     });
-    return slotGroup(n, [price], interactive);
+    return fittedGroup(n, price, { width: w, height: ht, align: n.align }, interactive);
   }
   if (n.type === "discount") {
     const fs = n.fontSize || 218,
@@ -2206,17 +2207,12 @@ async function sceneNode(n, interactive, failed, loadedImage) {
     });
     if (prefix) prefix.set({ left: 0, top: (height - prefix.height) / 2 });
     const width = columnLeft + Math.max(percent.width, off.width),
-      scale = Math.min(n.width / width, n.height / height),
       children = [...(prefix ? [prefix] : []), number, percent, off];
     const graphic = new fabric.Group(children, {
-      left: (n.width - width * scale) / 2,
-      top: (n.height - height * scale) / 2,
-      scaleX: scale,
-      scaleY: scale,
       strokeWidth: 0,
       objectCaching: false,
     });
-    return slotGroup(n, [graphic], interactive);
+    return fittedGroup(n, graphic, { width, height }, interactive);
   }
   if (n.type === "rect") {
   const r = Math.min(
@@ -2262,24 +2258,17 @@ async function sceneNode(n, interactive, failed, loadedImage) {
       fill: n.fill,
     });
   if (n.type === "image") {
-    let children;
     try {
-      const img = loadedImage || await loadImage(n.src),
-        size = fitImage(img, n.width, n.height);
-      children = [
-        new fabric.FabricImage(img, {
-          left: (n.width - size.width) / 2,
-          top: (n.height - size.height) / 2,
-          scaleX: size.width / img.naturalWidth,
-          scaleY: size.height / img.naturalHeight,
-          flipX: !!n.flipX,
-          strokeWidth: 0,
-          objectCaching: false,
-        }),
-      ];
+      const img = loadedImage || await loadImage(n.src);
+      const image = new fabric.FabricImage(img, {
+        flipX: !!n.flipX,
+        strokeWidth: 0,
+        objectCaching: false,
+      });
+      return fittedGroup(n, image, { width: img.naturalWidth, height: img.naturalHeight }, interactive);
     } catch {
       failed.push(n.label);
-      children = [
+      const children = [
         new fabric.Rect({
           left: 0,
           top: 0,
@@ -2302,8 +2291,8 @@ async function sceneNode(n, interactive, failed, loadedImage) {
           strokeWidth: 0,
         }),
       ];
+      return slotGroup(n, children, interactive);
     }
-    return slotGroup(n, children, interactive);
   }
 }
 function decorateDesignSections(container) {
@@ -2380,13 +2369,35 @@ function setProductScale(value, record = true, field) {
   });
   drawStage();
 }
-// Redraw text layout during scaling, cancelling unequal outer scale on the glyphs.
+// O Fabric escala a caixa inteira. Compense cada eixo no conteúdo para manter
+// o mesmo encaixe da arte final, inclusive dentro de uma seleção múltipla.
+function previewNodeResize(object, node, parentScaleX = 1, parentScaleY = 1) {
+  if (!node) return;
+  if (node.type === "text") return previewTextResize(object, node, parentScaleX, parentScaleY);
+  if (!object.contentSize) return;
+  const sx = Math.abs(object.scaleX * parentScaleX);
+  const sy = Math.abs(object.scaleY * parentScaleY);
+  if (!sx || !sy) return;
+  const box = { width: Math.max(5, node.width * sx), height: Math.max(5, node.height * sy) };
+  const fit = fitContent(box, object.contentSize);
+  const content = object.item(1);
+  content.set({
+    left: fit.left / sx - node.width / 2,
+    top: fit.top / sy - node.height / 2,
+    scaleX: fit.scaleX / sx,
+    scaleY: fit.scaleY / sy,
+  });
+  content.setCoords();
+  object.dirty = true;
+  return box;
+}
+
 function previewTextResize(object, node, parentScaleX = 1, parentScaleY = 1) {
   const text = object.getObjects?.().find((child) => child.isType?.("Textbox"));
   if (!text) return;
   const sx = Math.abs(object.scaleX * parentScaleX),
     sy = Math.abs(object.scaleY * parentScaleY);
-  if (sx < 0.001 || sy < 0.001) return;
+  if (!sx || !sy) return;
   const width = Math.max(5, node.width * sx),
     height = Math.max(5, node.height * sy);
   let fontSize = Math.max(8, node.fontSize * sy);
@@ -2398,9 +2409,11 @@ function previewTextResize(object, node, parentScaleX = 1, parentScaleY = 1) {
     scaleY: 1 / sy,
   });
   text.initDimensions();
-  if (node.role === "name") {
-    while (fontSize > 18 && text.height > height) {
-      fontSize--;
+  const card = node.slot !== undefined;
+  if (card || node.role === "name") {
+    const minimum = card ? 8 : 18;
+    while (fontSize > minimum && text.height > height) {
+      fontSize = card ? Math.max(8, fontSize - 1) : fontSize - 1;
       text.set({
         fontSize,
         charSpacing: (1000 * (node.letterSpacing || 0)) / fontSize,
@@ -2409,8 +2422,10 @@ function previewTextResize(object, node, parentScaleX = 1, parentScaleY = 1) {
     }
   }
   text.set({
-    left: -node.width / 2,
-    top: -node.height / 2 + (height - text.height) / (2 * sy),
+    // Palavras sem quebra podem deixar o grupo maior que a caixa do modelo.
+    left: -(object.width ?? node.width) / 2,
+    top: -(object.height ?? node.height) / 2 +
+      (card ? 0 : Math.max(0, height - text.height) / (2 * sy)),
   });
   text.setCoords();
   object.dirty = true;
@@ -2618,7 +2633,7 @@ function bindSceneEvents(st, b) {
       py = target.isType("ActiveSelection") ? target.scaleY : 1;
     for (const object of objects) {
       const n = b.nodes.find((n) => n.id === object.modelId);
-      const preview = n?.type === "text" ? previewTextResize(object, n, px, py) : null;
+      const preview = previewNodeResize(object, n, px, py);
       if (n && S.selectedNode === n.id)
         syncTransformFields("data-node", n, object, preview);
     }
@@ -2708,6 +2723,13 @@ function setSceneBackground(st, format, theme, cfg) {
   }
 }
 
+// Quinas livres por padrão. Shift trava a proporção sem ativar inclinação nas laterais.
+const editorResizeOptions = {
+  uniformScaling: false,
+  uniScaleKey: "shiftKey",
+  altActionKey: "none",
+};
+
 const EDITOR_CANVAS_MARGIN = 48;
 async function createScene(container, b, scale, interactive = false) {
   const host =
@@ -2737,8 +2759,7 @@ async function createScene(container, b, scale, interactive = false) {
     selectionFullyContained: false,
     selectionColor: brandProfile().primary + "25",
     selectionBorderColor: brandProfile().primary,
-    uniformScaling: true,
-    uniScaleKey: "none",
+    ...(interactive ? editorResizeOptions : {}),
     preserveObjectStacking: true,
   });
   st.getContext().imageSmoothingQuality = "high";
@@ -3735,16 +3756,16 @@ const products = [...S.selected]
 const spacingRequests = new WeakMap();
 function imageBounds(n, img) {
   if (!img) return nodeBounds(n);
-  const fitted = fitImage(img, n.width, n.height),
-    dx = (n.width - fitted.width) / 2,
-    dy = (n.height - fitted.height) / 2,
-    a = ((n.rotation || 0) * Math.PI) / 180;
+  const { left: dx, top: dy, scaleX, scaleY } = fitContent(n, {
+    width: img.naturalWidth, height: img.naturalHeight,
+  });
+  const a = ((n.rotation || 0) * Math.PI) / 180;
   return nodeBounds({
     ...n,
     x: n.x + dx * Math.cos(a) - dy * Math.sin(a),
     y: n.y + dx * Math.sin(a) + dy * Math.cos(a),
-    width: fitted.width,
-    height: fitted.height,
+    width: img.naturalWidth * scaleX,
+    height: img.naturalHeight * scaleY,
   });
 }
 function spaceImageNodes(images, gap, loaded) {
