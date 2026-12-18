@@ -23,10 +23,18 @@ Todos os presets editáveis ficam em **`public/presets.js`**. O editor, as prév
 2. Selecione o formato que deseja calibrar. Para criar um derivado, selecione a base e clique em **Novo formato**. Defina o nome, um identificador único, a largura e a altura em pixels. As coordenadas da base são preservadas ao mudar o tamanho.
 3. Escolha a mecânica e a quantidade de imagens na prévia. Use as opções de selo e texto legal para enxergar e posicionar esses elementos. A oferta e o produto de demonstração servem apenas para a prévia.
 4. Selecione um elemento na lista ou na prancheta. Arraste a caixa ou a alça superior para mover, e os cantos para redimensionar. As setas movem 1 px e **Shift + seta** move 10 px. Para valores exatos, edite X, Y, largura e altura. Use **Ctrl + Z** e **Ctrl + Shift + Z** para desfazer e refazer fora dos campos de texto.
-5. Clique em **Gerar código** e escolha **Copiar código** ou **Baixar .js**. O arquivo contém um bloco completo de `window.registerSiteFormat(...)`.
+5. Clique em **Gerar código**. Confira os avisos de elementos que ultrapassam a prancheta. Abra a lista para identificar a bandeira, o elemento e a mecânica. Você pode seguir quando o corte for intencional.
+6. Clique em **Salvar editável .json** para guardar o layout e em **Testar no Studio** para experimentar com os seus produtos. Para instalar, use **Copiar código** ou **Baixar .js**. O código contém um único bloco de `window.registerSiteFormat(...)`.
    - Para um formato novo, cole o bloco no fim de `public/presets.js`, depois da base. Ele herda a base por `extends` e aparece nas bandeiras escolhidas em **Disponível em**.
    - Para um ajuste, substitua o bloco inteiro do mesmo identificador, na posição original. O nome é compartilhado. Medidas e estilos ficam em `byBrand` na bandeira ativa. Formatos derivados, como Email, herdam os ajustes da base nos campos que não sobrescrevem.
-6. Salve o arquivo, recarregue o Studio e crie um banner de teste. Para aplicar o preset a um criativo antigo, use a opção de restaurar layout.
+7. Salve `public/presets.js`, recarregue o Studio e crie um banner de teste. Para aplicar o preset a um criativo antigo, use a opção de restaurar layout.
+
+### Reabrir e testar um layout
+
+- No editor de layouts, clique em **Importar preset** e escolha o `.json` do layout ou o `.js` gerado pelo editor. O Studio lê os dados de um único bloco com chaves entre aspas duplas. A base indicada por `extends` precisa estar cadastrada. O editor confere os dados antes de perguntar se deseja descartar as mudanças atuais.
+- O identificador define se o layout entra como novo ou como cópia de um formato existente. Revise as dimensões e as variações da oferta. Corrija eventuais erros indicados antes de gerar o código.
+- **Testar no Studio** adiciona uma cópia com o sufixo **(Teste)** na escolha e na conversão de formatos das bandeiras habilitadas. O teste fica disponível até recarregar a página. Para retomar os ajustes, selecione essa cópia no editor de layouts. Cada versão alterada recebe um número próprio. Ao testar Desktop ou Mobile, a cópia mostra apenas a versão selecionada.
+- Para continuar uma campanha com produtos, abra **Site (Editável).json** ou o ZIP pelo fluxo **Abrir projeto salvo**. Tanto a fila quanto a exportação direta incluem os presets de teste usados pelos criativos. O JSON salvo em **Salvar editável .json** guarda só o layout.
 
 ### Variações de um mesmo formato
 

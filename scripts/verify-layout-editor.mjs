@@ -200,3 +200,64 @@ for (const count of [3, 1]) {
   });
 }
 console.log("Responsive offer layouts verified on both versions.");
+
+// JSON e o bloco gerado devem reabrir como dados, sem executar o arquivo.
+for (const id of Object.keys(w.resolveBannerPresets("superkoch").formats)) {
+  const draft = context.layoutDraft(id, "superkoch", false);
+  for (const file of [JSON.stringify(draft.definition), draft.code(draft.definition)]) {
+    const parsed = context.readLayoutFile("\uFEFF" + file);
+    assert.deepEqual(structuredClone(parsed), structuredClone(draft.definition));
+    assert.ok(Array.isArray(context.reviewLayout(parsed)));
+  }
+}
+const trial = {
+  ...w.siteFormatDefinition("mini"),
+  byBrand: { komprao: { byOffer: { percentage: { layout: { name: { x: -12 } } } } } },
+};
+const warnings = context.reviewLayout(trial);
+assert.ok(warnings.some(text => /Komprão.*Nome.*Porcentagem/.test(text)));
+assert.throws(() => context.readLayoutFile(draft.code(value) + "window.executed = true;"));
+assert.equal(w.executed, undefined);
+assert.throws(() => context.readLayoutFile('{"id":"x","name":"X","extends":"mini","__proto__":{}}'));
+assert.throws(() => w.inspectSiteFormat({ ...trial, extends: "mini" }), /base/);
+assert.throws(() => w.inspectSiteFormat({ ...trial, extends: "ausente" }), /base/);
+assert.throws(() => w.inspectSiteFormat({ ...trial, width: 0 }), /dimensões/);
+assert.throws(() => w.inspectSiteFormat({ ...trial, byBrand: {
+  komprao: { byOffer: { percentage: { layout: { priceBand: { height: -1 } } } } },
+} }), /tamanho/);
+
+const originalMini = w.siteFormatDefinition("mini");
+const trialId = w.activateSiteTest(trial);
+assert.equal(trialId, "teste-mini");
+assert.equal(w.activateSiteTest(trial), trialId);
+assert.equal(w.activateSiteTest({ ...trial, width: 745 }), "teste-mini-2");
+assert.deepEqual(w.siteFormatDefinition("mini"), originalMini);
+assert.match(context.formatsView(), /data-format="teste-mini"/);
+run("openModal = html => { globalThis.conversion = html }");
+context.openFormatConversion();
+assert.match(context.conversion, /data-format="teste-mini"/);
+const mobileId = w.activateSiteTest(w.siteFormatDefinition("promo-mobile"));
+assert.match(context.formatsView(), /data-format="teste-promo-mobile"/);
+assert.equal(w.resolveBannerPresets("superkoch").formats[mobileId].responsiveGroup, undefined);
+
+// Reabrir o editável em outra sessão com um teste diferente sob o mesmo ID.
+run('S.format = "teste-mini"');
+const testBoard = context.makeBoard({ ...board, id: "p1", sku: "123" });
+let archive;
+context.writeSiteProject({ file(path, data) { archive = data; } }, [
+  { editable: { board: testBoard, title: "Campanha" } },
+]);
+assert.equal(JSON.parse(archive).testFormats.length, 1);
+const fresh = vm.createContext({
+  structuredClone, crypto: { randomUUID }, document: context.document,
+  window: { addEventListener() {} },
+});
+vm.runInContext(presets + "\n" + studio.slice(0, studio.lastIndexOf("\nrender();")), fresh);
+vm.runInContext("openSiteScope = projects => { globalThis.opened = projects }; toast = msg => { throw Error(msg) }", fresh);
+fresh.window.activateSiteTest({ ...trial, width: 900 });
+await fresh.openSavedProject({ name: "site.json", text: async () => archive });
+const restored = fresh.opened[0].boards[0];
+assert.equal(restored.format, "teste-mini-2");
+assert.equal(fresh.window.resolveBannerPresets("superkoch").formats[trialId].width, 900);
+assert.deepEqual(fresh.window.siteTestDefinition(restored.format), trial);
+console.log("Preset import, validation, temporary formats and editable project recovery verified.");

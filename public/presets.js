@@ -394,6 +394,159 @@ window.PAID_MEDIA_PRESETS = window.OFERTA_PRESETS.paidMedia;
   const templates = new Map();
   const definitions = new Map();
 
+  // Somente dados do editor. Objetos externos são conferidos antes da herança.
+  const testDefinitions = new Map();
+  const copyFields = ["responsiveGroup", "variantLabel", "hidden", "cardName", "description"];
+  const layoutRoles = ["name", "priceBand", "price", "offerHeadline", "offerDiscount",
+    "clubBadge", "ctaBand", "cta", "offerLegal"];
+  const coordinateKeys = ["x", "y", "width", "height"];
+  const textKeys = ["fontSize", "fontWeight", "lineHeight", "letterSpacing", "align",
+    "shadowBlur", "shadowOffsetY", "shadowColor"];
+  const styleKeys = ["background", "backgroundEnd", "outsideColor", "gradient",
+    "priceColor", "priceTextColor", "ctaColor", "ctaTextColor", "textColor"];
+  const commonKeys = ["width", "height", "layout", "productImages", "backgroundPanel",
+    "theme", "ctaOnTop", "byOffer"];
+
+  function fields(input, allowed, path) {
+    if (!input || typeof input !== "object" || Array.isArray(input))
+      throw Error(`Esperado um objeto em ${path}.`);
+    for (const key of Object.keys(input)) {
+      if (!allowed.includes(key)) throw Error(`Campo desconhecido em ${path}.${key}.`);
+    }
+    return Object.entries(input);
+  }
+
+  function checkColor(value, path) {
+    if (typeof value !== "string" || !/^#[\da-f]{6}$/i.test(value))
+      throw Error(`Cor inválida em ${path}. Use #RRGGBB.`);
+  }
+
+  function checkGeometry(box, path, extra = []) {
+    for (const [key, value] of fields(box, [...coordinateKeys, ...extra], path)) {
+      if (key === "outsideColor" || key === "shadowColor") {
+        checkColor(value, path + "." + key);
+        continue;
+      }
+      if (key === "align" && ["left", "center", "right"].includes(value)) continue;
+      if (key === "roundedCorners" && ["all", "right"].includes(value)) continue;
+      if (["align", "roundedCorners"].includes(key) || !Number.isFinite(value) ||
+          (["width", "height", "lineHeight", "fontSize", "fontWeight"].includes(key) && value <= 0) ||
+          (["cornerRadius", "radius", "shadowBlur"].includes(key) && value < 0))
+        throw Error(`Posição, tamanho ou estilo inválido em ${path}.${key}.`);
+    }
+  }
+
+  function checkLayerFields(section, path, variant = false) {
+    if (section.layout !== undefined) {
+      for (const [role, box] of fields(section.layout, layoutRoles, path + ".layout")) {
+        checkGeometry(box, path + ".layout." + role, [...textKeys, "roundedCorners", "cornerRadius"]);
+      }
+    }
+    const images = section.productImages;
+    if (images === undefined) return;
+    const keys = variant ? ["byCount", "scaleByCount"]
+      : ["byCount", "scaleByCount", "area", "overlapStep", "stagger"];
+    fields(images, keys, path + ".productImages");
+    for (const key of ["overlapStep", "stagger"]) {
+      if (images[key] !== undefined && !Number.isFinite(images[key]))
+        throw Error("Número inválido em " + path + ".productImages." + key);
+    }
+    if (images.area !== undefined) checkGeometry(images.area, path + ".productImages.area");
+    if (images.byCount !== undefined) {
+      for (const [count, boxes] of fields(images.byCount, ["1","2","3"], path + ".productImages.byCount")) {
+        if (!Array.isArray(boxes) || boxes.length !== Number(count))
+          throw Error(`Defina ${count} posições de imagem em ${path}.`);
+        boxes.forEach((box, i) => checkGeometry(box, `${path}.productImages.byCount.${count}[${i}]`));
+      }
+    }
+    if (images.scaleByCount !== undefined) {
+      for (const [, amount] of fields(images.scaleByCount, ["1","2","3"], path + ".productImages.scaleByCount")) {
+        if (!Number.isFinite(amount) || amount < 25 || amount > 250)
+          throw Error(`Escala inválida em ${path}. Use de 25% a 250%.`);
+      }
+    }
+  }
+
+  function checkStyle(section, path) {
+    for (const key of ["width", "height"]) {
+      if (section[key] !== undefined && (!Number.isSafeInteger(section[key]) || section[key] < 1))
+        throw Error("Confira as dimensões de " + path + ".");
+    }
+    checkLayerFields(section, path);
+    if (section.byOffer !== undefined) {
+      for (const [model, variant] of fields(section.byOffer, ["price","percentage","takePay"], path + ".byOffer")) {
+        fields(variant, ["layout", "productImages"], path + ".byOffer." + model);
+        checkLayerFields(variant, path + ".byOffer." + model, true);
+      }
+    }
+    if (section.backgroundPanel != null)
+      checkGeometry(section.backgroundPanel, path + ".backgroundPanel", ["radius", "outsideColor"]);
+    if (section.theme !== undefined) {
+      for (const [key, value] of fields(section.theme, styleKeys, path + ".theme")) {
+        if (key === "gradient") {
+          if (typeof value !== "boolean") throw Error("Degradê inválido em " + path + ".theme.");
+        } else {
+          checkColor(value, path + ".theme." + key);
+        }
+      }
+    }
+    if (section.ctaOnTop !== undefined && typeof section.ctaOnTop !== "boolean")
+      throw Error(`Valor inválido em ${path}.ctaOnTop.`);
+  }
+
+  function inspectDefinition(definition) {
+    fields(definition, ["id", "name", "extends", "brands", "preview", "byBrand",
+      ...copyFields, ...commonKeys], "preset");
+    const { id, name, preview, extends: parent } = definition;
+    if (typeof name !== "string" || !name.trim() || /[\x00-\x1f]/.test(name))
+      throw Error("Use um nome válido para o arquivo do formato.");
+    if (testDefinitions.has(id) || testDefinitions.has(parent))
+      throw Error("Use o identificador do formato original em vez do identificador de teste.");
+    if (preview !== undefined && (typeof preview !== "string" ||
+        !/^(?:\/assets\/[\w./%-]+|data:image\/(?:png|jpeg|webp|svg\+xml)[;,])/i.test(preview)))
+      throw Error("A prévia deve ser uma imagem local do Studio.");
+    for (const key of copyFields) {
+      if (definition[key] !== undefined && typeof definition[key] !== (key === "hidden" ? "boolean" : "string"))
+        throw Error(`Valor inválido em ${key}.`);
+    }
+    if (definition.brands !== undefined && (!Array.isArray(definition.brands) ||
+        definition.brands.some(brand => typeof brand !== "string") ||
+        new Set(definition.brands).size !== definition.brands.length))
+      throw Error("Confira as bandeiras do formato.");
+    checkStyle(definition, "preset");
+    if (definition.byBrand !== undefined) {
+      for (const [brand, patch] of fields(definition.byBrand, Object.keys(brands), "byBrand")) {
+        fields(patch, commonKeys, "byBrand." + brand);
+        checkStyle(patch, "byBrand." + brand);
+      }
+    }
+    const prepared = prepareFormat(definition, id);
+    return { brands: prepared.brands ?? Object.keys(brands), existing: definitions.has(id) };
+  }
+
+  window.inspectSiteFormat = inspectDefinition;
+  window.siteTestDefinition = id => structuredClone(testDefinitions.get(id));
+
+  // Cada teste ocupa um ID próprio para manter os criativos e a fila ligados à versão usada.
+  window.activateSiteTest = function (definition) {
+    inspectDefinition(definition);
+    const serialized = JSON.stringify(definition);
+    for (const [id, original] of testDefinitions) {
+      if (serialized === JSON.stringify(original)) return id;
+    }
+    const test = structuredClone(prepareFormat(definition, definition.id));
+    for (const key of copyFields) delete test[key];
+    const base = `teste-${definition.id}`;
+    test.id = base;
+    let index = 1;
+    while (definitions.has(test.id)) test.id = `${base}-${++index}`;
+    test.name = `${definition.name} (Teste${index === 1 ? "" : " " + index})`;
+    window.registerSiteFormat(test);
+    testDefinitions.set(test.id, structuredClone(definition));
+    return test.id;
+  };
+
+
   function merge(base, patch) {
     const result = { ...base };
     // Uma área automática substitui posições manuais herdadas e vice-versa.
@@ -443,9 +596,12 @@ window.PAID_MEDIA_PRESETS = window.OFERTA_PRESETS.paidMedia;
     if (typeof name !== "string" || !name.trim() ||
         ![width, height].every(n => Number.isInteger(n) && n > 0))
       throw Error(`Formato ${id} precisa de nome e dimensões válidas.`);
-    for (const role of ["name", "priceBand", "price", "offerHeadline", "offerDiscount",
-      "clubBadge", "ctaBand", "cta", "offerLegal"]) {
+    for (const role of layoutRoles) {
       if (!validBox(layout?.[role])) throw Error(`Posição ou tamanho inválido em ${id}.layout.${role}.`);
+      // O ajuste de texto reduz a fonte pixel a pixel até caber na caixa.
+      const size = layout[role].fontSize;
+      if (size !== undefined && (!Number.isFinite(size) || size <= 0 || size > 16384))
+        throw Error(`Tamanho de fonte inválido em ${id}.layout.${role}.`);
     }
     if (backgroundPanel != null && !validBox(backgroundPanel))
       throw Error(`Painel de fundo inválido em ${id}.`);
@@ -480,9 +636,15 @@ window.PAID_MEDIA_PRESETS = window.OFERTA_PRESETS.paidMedia;
       throw Error(`Identificador de formato inválido ou repetido: ${id}.`);
     if (parent != null && !templates.has(parent)) throw Error(`Formato base desconhecido: ${parent}.`);
 
+    if (parent && editingId === id && templates.has(id)) {
+      const order = [...templates.keys()];
+      if (order.indexOf(parent) >= order.indexOf(id))
+        throw Error("A base deve ser declarada antes do formato editado.");
+    }
+
     // Uma cópia de Desktop ou Mobile começa independente do par original.
     const base = parent ? structuredClone(templates.get(parent)) : {};
-    for (const key of ["responsiveGroup", "variantLabel", "hidden", "cardName", "description"])
+    for (const key of copyFields)
       delete base[key];
     const template = merge(base, { id, ...fields });
     if (template.backgroundPanel) {
