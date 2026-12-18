@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-const ctx=vm.createContext({structuredClone,console,document:{querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}},crypto:{randomUUID:()=>Math.random().toString(36)}});
+const handlers = { input: [], keydown: [] };
+function addEventListener(name, listener) {
+  handlers[name]?.push(listener);
+}
+const ctx=vm.createContext({structuredClone,console,document:{querySelector:()=>null,querySelectorAll:()=>[],addEventListener},window:{addEventListener(){}},crypto:{randomUUID:()=>Math.random().toString(36)}});
 for(const file of ['public/offers-data.js','public/presets.js','public/paid-media-layout.js','public/paid-media-text.js'])vm.runInContext(fs.readFileSync(file,'utf8'),ctx);
 ctx.OfferData=ctx.window.OfferData;let source=fs.readFileSync('public/studio.js','utf8');vm.runInContext(fs.readFileSync('public/presets.js','utf8'),ctx);vm.runInContext(source.slice(0,source.lastIndexOf('\nrender();')),ctx);vm.runInContext(fs.readFileSync('public/paid-media.js','utf8'),ctx);
 const PM=ctx.window.PaidMedia,C=ctx.window.PAID_MEDIA_PRESETS,P=PM.state;
@@ -72,3 +76,38 @@ for (const [product, expected, legal] of [
   assert.equal(special.boards.stories.nodes.find(n => n.role === 'price').x, 685);
 }
 console.log('Troca de mecânica nos três formatos, selo independente e texto legal verificados.');
+
+// O movimento manual de um elemento sobrevive à centralização e à escala do conjunto.
+site.workspace = "paid";
+P.importing = false;
+P.focus = "feed";
+const manual = p.boards.feed;
+const slot = () => L.slots(C.formats.feed, manual, p.count)[0];
+const card = manual.nodes.filter(n => n.slot === 0);
+const compact = () => T.compact(card, slot(), measure, 8);
+compact();
+let frames = 0;
+ctx.requestAnimationFrame = () => ++frames;
+const nameBefore = card.find(n => n.role === "name").y;
+const imageNode = card.find(n => n.role === "image");
+const before = imageNode.y;
+const input = { dataset: { pmNode: "y" }, type: "number", hasAttribute: () => false };
+P.selected = imageNode.id;
+const steps = P.groups[0].history.length;
+for (let i = 1; i <= 15; i++) {
+  input.value = String(before + i);
+  handlers.input.forEach(listener => listener({ target: input }));
+}
+assert.equal(P.groups[0].history.length, steps + 1);
+assert.equal(frames, 1);
+handlers.keydown.forEach(listener => listener({
+  target: { tagName: "BODY" }, key: "ArrowDown", shiftKey: true, preventDefault() {},
+}));
+compact();
+compact();
+assert.ok(Math.abs(imageNode.y - before - 25) < 0.001);
+assert.equal(card.find(n => n.role === "name").y, nameBefore);
+const scale = L.get(C.formats.feed, manual).scale;
+L.apply(C.formats.feed, manual, p.count, { scale: scale * 1.5 });
+assert.ok(Math.abs(imageNode.manualOffsetY - 37.5) < 0.001);
+console.log("Movimento manual, setas, escala e edição contínua em Mídia Paga verificados.");

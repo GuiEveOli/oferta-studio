@@ -16,5 +16,9 @@ window.PaidMediaText = {
     const top=Math.min(...information.map(n=>n.y)),base=Math.max(...information.map(n=>n.y+n.height));
     const center=image?image.y+image.height/2:slot.y+slot.height/2,shift=center-(top+base)/2;
     information.forEach(n=>n.y+=shift);
+    // Aplique o deslocamento de cada elemento só após centralizar o cartão.
+    for (const node of nodes) {
+      if (node.manualOffsetY) node.y += node.manualOffsetY;
+    }
   }
 };

@@ -66,3 +66,39 @@ object.scaleX=object.scaleY=1.5;run('previewTextResize(liveObject,textNode)');as
 console.log('Additional checks passed: proportional product scale, common center, scaled spacing, scale undo/redo, no-op commits, live text reflow without stretched glyphs.');
 
 run("S.boards=[makeBoard({id:'check',sku:'1',name:'Produto',price:10,image:'/x'})];S.active=0;updateMechanic({dataset:{mechanic:'model'},type:'select',value:'percentage'},true);updateMechanic({dataset:{mechanic:'upTo'},type:'checkbox',checked:true},true)");assert.equal(get('current().offer.upTo'),true);assert.equal(get("current().nodes.find(n=>n.role==='offerDiscount').upTo"),true);run("updateMechanic({dataset:{mechanic:'upTo'},type:'checkbox',checked:false},true)");assert.equal(get('current().offer.upTo'),false);run("historyGo('undo')");assert.equal(get('current().offer.upTo'),true);
+
+// Um gesto contínuo só agenda um quadro e guarda um valor para desfazer.
+const live = vm.createContext({
+  structuredClone, clearTimeout,
+  document: { addEventListener() {}, querySelector: s => s === "#fabric-container" ? {} : null },
+  window: { addEventListener() {} },
+  crypto: { randomUUID: () => Math.random().toString(36) },
+});
+let frames = 0;
+live.requestAnimationFrame = () => ++frames;
+vm.runInContext(fs.readFileSync("public/presets.js", "utf8"), live);
+vm.runInContext(source.slice(0, source.lastIndexOf("\nrender();")), live);
+vm.runInContext(`
+  S.boards = [makeBoard({id:"live",name:"Produto",price:12,image:"/test.png"})];
+  S.active = 0;
+  const target = current().nodes.find(n => n.role === "productImage");
+  setModelSelection([target.id]);
+  const input = {type:"number",dataset:{node:"x"}};
+  for (let i = 0; i < 50; i++) {
+    input.value = String(200 + i);
+    updateProperty(input, false);
+  }
+`, live);
+assert.equal(frames, 1);
+assert.equal(vm.runInContext("S.history.get(current().id).length", live), 1);
+const moved = vm.runInContext("target", live);
+const existing = {
+  modelId: moved.id, editorModel: { ...moved, x: 0 },
+  set(properties) { Object.assign(this, properties); }, setCoords() {},
+};
+const canvas = { getObjects: () => [existing] };
+const objects = await live.editorObjects(canvas, [moved], [], () => assert.fail("Imagem recriada"));
+live.applyEditorObjects(canvas, objects, [moved]);
+assert.equal(existing.left, 249);
+assert.equal(live.sameContent(existing.editorModel, { ...moved, src: "/other.png" }), false);
+console.log("Edição contínua, histórico e reutilização da imagem verificados.");

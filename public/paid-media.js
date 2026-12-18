@@ -70,13 +70,23 @@ window.PaidMedia = (() => {
   const dataField = (label, value, attr, type = "number") =>
     `<label class="field"><span>${label}</span><input type="${type}" value="${h(value)}" ${attr}></label>`;
   function dispose() {
+    activeField = null;
+    pendingFormats.clear();
     P.epoch++;
     P.canvases.splice(0).forEach((c) => c.dispose());
   }
-  function record() {
+  let activeField;
+  document.addEventListener("focusout", () => { activeField = null; });
+  function record(field) {
+    if (field && field === activeField) return;
+    activeField = field;
     group().history.push(structuredClone(P.packs));
     if (group().history.length > 60) group().history.shift();
     group().future = [];
+    const undo = $('[data-pm="undo"]');
+    const redo = $('[data-pm="redo"]');
+    if (undo) undo.disabled = false;
+    if (redo) redo.disabled = true;
   }
   function undo(redo = false) {
     const from = redo ? group().future : group().history,
@@ -464,7 +474,7 @@ window.PaidMedia = (() => {
 
     $("#app").innerHTML = shell(content);
     icons();
-    requestAnimationFrame(() => draw());
+    draw();
   }
 
   function properties() {
@@ -547,18 +557,10 @@ window.PaidMedia = (() => {
     if (!rangeEditing) record();
     if (live) rangeEditing = true;
     L.apply(C.formats[f], b, pack().count, { [key]: value });
-    P.selected = null;
     syncOverlays();
     draw(f);
     syncLayoutControls();
-    if (live) {
-      $$('[data-pm-layout="scale"],[data-pm-layout-range]').forEach((e) => {
-        if (e !== el) e.value = L.get(C.formats[f], b).scale;
-      });
-    } else {
-      rangeEditing = false;
-      syncLayoutControls();
-    }
+    if (!live) rangeEditing = false;
   }
   document.addEventListener("input", (e) => {
     if (P.busy) return;
@@ -568,6 +570,7 @@ window.PaidMedia = (() => {
       (el.dataset.pmLayout && el.tagName === "INPUT" && el.value !== "")
     )
       updateLayout(el, true);
+    if (el.dataset.pmNode || el.dataset.pmBg) editField(el, true);
     if (el.dataset.pmDraftBg && P.backgroundDraft) {
       P.backgroundDraft.boards[el.dataset.format][el.dataset.pmDraftBg] =
         el.type === "checkbox" ? el.checked : el.value;
@@ -690,13 +693,18 @@ window.PaidMedia = (() => {
     toast("Fundos aplicados aos três formatos do conjunto.");
   }
 
+  const textMeasurements = new WeakMap();
   function measureText(n, maxHeight) {
+    const key = [n.text, n.wrapWidth || n.width, maxHeight, n.fontSize,
+      n.fontFamily, n.fontWeight, n.lineHeight, n.letterSpacing];
+    const cached = textMeasurements.get(n);
+    if (cached && key.every((v, i) => cached.key[i] === v)) return cached.size;
     const text = textObject(n.text, { ...n, width: n.wrapWidth || n.width });
     while (text.fontSize > 8 && text.height > maxHeight) {
       text.set({ fontSize: Math.max(8, text.fontSize - 1) });
       text.initDimensions();
     }
-    return {
+    const size = {
       width: Math.min(
         n.wrapWidth || n.width,
         Math.max(1, text.calcTextWidth() + 1),
@@ -704,6 +712,8 @@ window.PaidMedia = (() => {
       height: text.height,
       fontSize: text.fontSize,
     };
+    textMeasurements.set(n, { key, size });
+    return size;
   }
   function compactBoard(p, f) {
     const b = p.boards[f],
@@ -718,12 +728,36 @@ window.PaidMedia = (() => {
     );
   }
   function updateNodeGeometry(n, key, value) {
-    if (key === "y" && ["price", "badge", "legal"].includes(n.role))
-      n.flowOffsetY = (n.flowOffsetY || 0) + value - n.y;
+    if (key === "y") n.manualOffsetY = (n.manualOffsetY || 0) + value - n.y;
     if (key === "width" && n.type === "text") n.wrapWidth = value;
     if (key === "height" && n.type === "text") n.maxTextHeight = value;
     n[key] = value;
   }
+  function editField(el, live) {
+    const f = P.focus;
+    const board = pack().boards[f];
+    const key = el.dataset.pmNode || el.dataset.pmBg;
+    const node = el.dataset.pmNode && board.nodes.find(n => n.id === P.selected);
+    const target = el.dataset.pmNode ? node : board;
+    if (!target) return;
+    let value = el.type === "checkbox" ? el.checked : el.value;
+    if (el.type === "number") {
+      value = Number(value);
+      if (el.value === "" || !Number.isFinite(value) ||
+          (["width", "height", "fontSize"].includes(key) && value < 5) ||
+          (key === "fontSize" && value > 5000) ||
+          (key === "lineHeight" && (value < 0.5 || value > 3))) {
+        if (!live) el.value = target[key];
+        return;
+      }
+    }
+    if (target[key] === value) return;
+    record(el);
+    if (node) updateNodeGeometry(node, key, value);
+    else board[key] = value;
+    draw(f);
+  }
+
   function renderProperties() {
     const el = $("#pm-properties");
     if (el) {
@@ -735,6 +769,69 @@ window.PaidMedia = (() => {
       el.scrollTop = scroll;
     }
   }
+  function bindPaidCanvas(st, p, f) {
+    const board = p.boards[f];
+    const targetNode = target => board.nodes.find(n => n.id === target?.modelId);
+    const select = e => {
+      if (!st.pmSyncing) activateFormat(f, e.selected[0]?.modelId);
+    };
+    st.on("selection:created", select);
+    st.on("selection:updated", select);
+    st.on("selection:cleared", () => {
+      if (!st.pmSyncing && P.focus === f) {
+        P.selected = null;
+        renderProperties();
+      }
+    });
+    st.on("mouse:dblclick", ({ target }) => {
+      const n = targetNode(target);
+      if (n) openSlotEditor(p, n.slot);
+    });
+    st.on("mouse:down", ({ target }) => {
+      if (!P.busy && !st.pmSyncing && !target?.modelId) activateFormat(f);
+    });
+    bindEditorFeedback(st, () => draw(f));
+    st.on("before:transform", () => {
+      P.focus = P.layoutFormat = f;
+    });
+    const updateMeasures = ({ target }) => {
+      syncTransformFields("data-pm-node", targetNode(target), target);
+    };
+    st.on("object:moving", updateMeasures);
+    st.on("object:rotating", updateMeasures);
+    st.on("object:scaling", ({ target }) => {
+      const n = targetNode(target);
+      const preview = n?.type === "text" ? previewTextResize(target, n) : null;
+      syncTransformFields("data-pm-node", n, target, preview);
+    });
+    st.on("object:modified", ({ target }) => {
+      const n = targetNode(target);
+      if (!n || P.busy || pack() !== p) return;
+      record();
+      n.x = target.left;
+      n.rotation = target.angle;
+      if (target.scaleX !== 1 || target.scaleY !== 1) {
+        const resized = n.type === "text" ? previewTextResize(target, n) : null;
+        updateNodeGeometry(n, "width", Math.max(5, n.width * Math.abs(target.scaleX)));
+        updateNodeGeometry(n, "height", Math.max(5, n.height * Math.abs(target.scaleY)));
+        if (resized) n.fontSize = resized.fontSize;
+        // O tamanho novo muda a centralização automática do cartão.
+        compactBoard(p, f);
+      }
+      updateNodeGeometry(n, "y", target.top);
+      syncTransformFields("data-pm-node", n);
+      draw(f);
+    });
+  }
+
+
+  function cardObject(n, interactive, failed, loadedImage) {
+    if (n.type !== "text") return sceneNode(n, interactive, failed, loadedImage);
+    const text = textObject(n.text, n);
+    text.set("top", 0);
+    return slotGroup(n, [text], interactive);
+  }
+
   async function scene(
     host,
     p,
@@ -769,11 +866,14 @@ window.PaidMedia = (() => {
     }
     const failed = [],
       objects = [];
-    await loadCreativeFonts();
+    if (!existing) await loadCreativeFonts();
     compactBoard(p, f);
-    if (includeBackground && b.image) {
+    if (includeBackground && b.image && st.pmBackground?.src === b.image) {
+      objects.push(st.pmBackground.object);
+    } else if (includeBackground && b.image) {
       try {
-        const img = await loadImage(b.image);
+        const src = b.image;
+        const img = await loadImage(src);
         const { left, top, scale } = backgroundPlacement(img, c.width, c.height);
         objects.push(
           new fabric.FabricImage(img, {
@@ -787,9 +887,12 @@ window.PaidMedia = (() => {
             evented: false,
           }),
         );
+        if (interactive) st.pmBackground = { src, object: objects[0] };
       } catch {
         failed.push("Imagem de fundo");
       }
+    } else {
+      st.pmBackground = null;
     }
     const frame = L.frame(c, b, p.count),
       { x, y, width: w, height: ht } = frame;
@@ -823,118 +926,58 @@ window.PaidMedia = (() => {
           }),
         );
       });
-    objects.push(
-      ...(
-        await Promise.all(
-          b.nodes.map((n) => {
-            if (n.type !== "text") return sceneNode(n, interactive, failed);
-            const text = textObject(n.text, n);
-            text.set("top", 0);
-            return slotGroup(n, [text], interactive);
-          }),
-        )
-      ).filter(Boolean),
-    );
+    const layers = interactive
+      ? await editorObjects(st, b.nodes, failed, cardObject)
+      : await Promise.all(b.nodes.map(node => cardObject(node, false, failed)));
+    objects.push(...layers.filter(Boolean));
     if (st.disposed || st.destroyed || !host.isConnected) return { st, failed };
-    // Preserve the visible frame until every replacement object is ready.
-    st.pmSyncing = true;
-    if (interactive) {
-      for (const event of [
-        "selection:created",
-        "selection:updated",
-        "selection:cleared",
-        "mouse:dblclick",
-        "mouse:down",
-        "before:transform",
-        "object:scaling",
-        "object:modified",
-      ])
-        st.off(event);
-      st.discardActiveObject();
+    if (interactive && st.transforming) {
+      st.redrawAfterDrag = true;
+      return { st, failed };
     }
-    if (
-      st.getWidth() !== c.width * scale ||
-      st.getHeight() !== c.height * scale
-    )
+    if (interactive && pendingFormats.has(f)) return { st, failed };
+    if (st.getWidth() !== c.width * scale || st.getHeight() !== c.height * scale)
       st.setDimensions({ width: c.width * scale, height: c.height * scale });
     st.setViewportTransform([scale, 0, 0, scale, 0, 0]);
-    st.remove(...st.getObjects());
     st.backgroundColor = includeBackground ? b.background : "";
-    st.add(...objects);
     if (interactive) {
-      st.on("selection:created", (e) => {
-        if (st.pmSyncing) return;
-        activateFormat(f, e.selected[0]?.modelId);
-      });
-      st.on("selection:updated", (e) => {
-        if (st.pmSyncing) return;
-        activateFormat(f, e.selected[0]?.modelId);
-      });
-      st.on("selection:cleared", () => {
-        if (st.pmSyncing) return;
-        if (P.focus === f) {
-          P.selected = null;
-          renderProperties();
-        }
-      });
-      st.on("mouse:dblclick", (e) => {
-        const n = b.nodes.find((n) => n.id === e.target?.modelId);
-        if (n) openSlotEditor(p,n.slot);
-      });
-      st.on("mouse:down", (e) => {
-        if (P.busy || st.pmSyncing) return;
-        if (!e.target?.modelId) activateFormat(f);
-      });
-      st.on("before:transform", () => {
-        P.focus = f;
-        P.layoutFormat = f;
-        record();
-      });
-      st.on("object:scaling", (e) => {
-        const n = b.nodes.find((n) => n.id === e.target.modelId);
-        if (n?.type === "text") previewTextResize(e.target, n);
-      });
-      st.on("object:modified", (e) => {
-        const o = e.target,
-          n = b.nodes.find((n) => n.id === o.modelId);
-        if (!n) return;
-        const resized = n.type === "text" ? previewTextResize(o, n) : null;
-        updateNodeGeometry(n, "y", o.top);
-        n.x = o.left;
-        updateNodeGeometry(
-          n,
-          "width",
-          Math.max(5, n.width * Math.abs(o.scaleX)),
-        );
-        updateNodeGeometry(
-          n,
-          "height",
-          Math.max(5, n.height * Math.abs(o.scaleY)),
-        );
-        n.rotation = o.angle;
-        if (resized) n.fontSize = resized.fontSize;
-        queueMicrotask(() => draw(f));
-        renderProperties();
-      });
-      if (P.selected && P.focus === f) {
-        const object = st.getObjects().find((o) => o.modelId === P.selected);
-        if (object) st.setActiveObject(object);
+      if (!st.pmBound) {
+        bindPaidCanvas(st, p, f);
+        st.pmBound = true;
       }
+      st.pmSyncing = true;
+      try {
+        const active = P.focus === f && objects.find(o => o.modelId === P.selected);
+        if (st.getActiveObject() !== active) st.discardActiveObject();
+        applyEditorObjects(st, objects, b.nodes);
+        if (active && st.getActiveObject() !== active) st.setActiveObject(active);
+        if (active) syncTransformFields("data-pm-node", b.nodes.find(n => n.id === P.selected));
+      } finally {
+        st.pmSyncing = false;
+      }
+    } else {
+      st.remove(...st.getObjects());
+      st.add(...objects);
     }
-    st.pmSyncing = false;
     st.renderAll();
     return { st, failed };
   }
   let drawing = false;
   const pendingFormats = new Set();
-  async function draw(target) {
+  function draw(target) {
     (typeof target === "string" ? [target] : Object.keys(C.formats)).forEach(
       (f) => pendingFormats.add(f),
     );
-    if (drawing) return;
+    schedulePaint();
+  }
+  function schedulePaint() {
+    if (drawing || !pendingFormats.size) return;
     drawing = true;
+    requestAnimationFrame(paintFormats);
+  }
+  async function paintFormats() {
     try {
-      while (pendingFormats.size) {
+      if (pendingFormats.size) {
         const formats = [...pendingFormats];
         pendingFormats.clear();
         const epoch = P.epoch;
@@ -965,6 +1008,7 @@ window.PaidMedia = (() => {
       }
     } finally {
       drawing = false;
+      schedulePaint();
     }
   }
   function pickerRows() {
@@ -1016,12 +1060,7 @@ window.PaidMedia = (() => {
     const nodes = slotNodes(product,"feed",slot,0);
     window.PaidMediaText.compact(nodes,slot,measureText,C.textGap);
     const failed = [];
-    const objects = (await Promise.all(nodes.map(n => {
-      if (n.type !== "text") return sceneNode(n,false,failed);
-      const text = textObject(n.text,n);
-      text.set("top",0);
-      return slotGroup(n,[text],false);
-    }))).filter(Boolean);
+    const objects = (await Promise.all(nodes.map(n => cardObject(n, false, failed)))).filter(Boolean);
     if (epoch !== productPreviewEpoch || !host.isConnected) return;
     if (!productPreviewCanvas) {
       const canvas = document.createElement("canvas");
@@ -1035,7 +1074,7 @@ window.PaidMedia = (() => {
     }
     const st = productPreviewCanvas;
     const width = host.clientWidth || 360;
-    st.setDimensions({width,height:width*377/629});
+    if (st.width !== width) st.setDimensions({width,height:width*377/629});
     st.setViewportTransform([width/629,0,0,width/629,0,0]);
     st.remove(...st.getObjects());
     st.backgroundColor = "#ffffff";
@@ -1162,8 +1201,18 @@ window.PaidMedia = (() => {
         if (epoch === productPreviewEpoch && form.isConnected) error.textContent = e.message;
       }
     };
-    form.addEventListener("input", () => {
-      clearTimeout(timer); timer = setTimeout(preview,180);
+    let previewFrame;
+    function schedulePreview() {
+      if (previewFrame) return;
+      previewFrame = requestAnimationFrame(() => {
+        previewFrame = null;
+        if (form.isConnected) preview();
+      });
+    }
+    form.addEventListener("input", event => {
+      clearTimeout(timer);
+      if (event.target === form.elements.imageUrl) timer = setTimeout(schedulePreview, 180);
+      else if (event.target !== form.elements.image) schedulePreview();
     });
     form.addEventListener("change", async (event) => {
       if (event.target === modelSelect || event.target === showLegal) syncOfferFields();
@@ -1180,7 +1229,7 @@ window.PaidMedia = (() => {
           fileSource = result;
         } catch (e) { fileSource = ""; error.textContent = e.message; return; }
       }
-      clearTimeout(timer); preview();
+      clearTimeout(timer); schedulePreview();
     });
     form.elements.imageUrl.disabled = true;
     form.addEventListener("submit", async (event) => {
@@ -1204,7 +1253,7 @@ window.PaidMedia = (() => {
       }
     });
     observer.observe($("#modal-root"),{childList:true,subtree:true});
-    requestAnimationFrame(preview);
+    schedulePreview();
   }
   function openPicker(index) {
     P.slot = index;
@@ -1700,7 +1749,7 @@ window.PaidMedia = (() => {
         break;
       case "node":
         P.selected = el.dataset.id;
-        draw();
+        draw(P.focus);
         renderProperties();
         break;
       case "undo":
@@ -1831,27 +1880,9 @@ window.PaidMedia = (() => {
         );
       else apply();
     }
-    if (el.dataset.pmBg) {
-      record();
-      pack().boards[P.focus][el.dataset.pmBg] = el.type === "checkbox" ? el.checked : el.value;
-      draw();
-    }
-    if (el.dataset.pmNode) {
-      const n = pack().boards[P.focus]?.nodes.find((n) => n.id === P.selected);
-      if (!n) return;
-      let v = el.value;
-      const key = el.dataset.pmNode;
-      if (!["text", "fill"].includes(key)) {
-        v = Number(v);
-        if (
-          !Number.isFinite(v) ||
-          (["width", "height", "fontSize"].includes(key) && v < 5)
-        )
-          return;
-      }
-      record();
-      updateNodeGeometry(n, key, v);
-      draw(P.focus);
+    if (el.dataset.pmNode || el.dataset.pmBg) {
+      editField(el, false);
+      activeField = null;
     }
     if (el.dataset.pmProduct) {
       const i = Number(el.dataset.index),
@@ -1886,6 +1917,7 @@ window.PaidMedia = (() => {
     if (
       S.workspace !== "paid" ||
       P.importing ||
+      P.busy ||
       S.modal ||
       ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)
     )
@@ -1893,6 +1925,17 @@ window.PaidMedia = (() => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
       e.preventDefault();
       undo(e.shiftKey);
+    }
+    const step = arrowStep(e);
+    if (step && P.selected) {
+      const n = pack().boards[P.focus].nodes.find(n => n.id === P.selected);
+      if (!n) return;
+      e.preventDefault();
+      if (!e.repeat) record();
+      n.x += step.x;
+      updateNodeGeometry(n, "y", n.y + step.y);
+      syncTransformFields("data-pm-node", n);
+      draw(P.focus);
     }
     if (e.key === "Escape") {
       P.selected = null;
