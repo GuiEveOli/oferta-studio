@@ -65,9 +65,61 @@ function layoutDraft(sourceId, brand, create) {
 
   function code(value) {
     resolve(value);
+    window.inspectSiteFormat(value);
     return `window.registerSiteFormat(${JSON.stringify(value, null, 2)});\n`;
   }
   return { definition, brand, resolve, update, code };
+}
+
+// Somente o objeto JSON do bloco gerado é lido. O arquivo nunca é executado.
+function readLayoutFile(text) {
+  const source = text.replace(/^\uFEFF/, "").trim();
+  const block = /^(?:window\.)?registerSiteFormat\s*\(([\s\S]*)\)\s*;?$/.exec(source);
+  let value;
+  try {
+    value = JSON.parse(block ? block[1] : source);
+  } catch {
+    throw Error("Selecione um JSON de layout ou o arquivo .js gerado pelo editor.");
+  }
+  window.inspectSiteFormat(value);
+  return value;
+}
+
+function reviewLayout(value) {
+  const { brands } = window.inspectSiteFormat(value);
+  const warnings = new Map();
+  const models = { price: "Preço", takePay: "Leve e pague", percentage: "Porcentagem" };
+  const labels = {
+    name: "Nome", priceBand: "Faixa de preço", price: "Preço", offerHeadline: "Leve e pague",
+    offerDiscount: "Porcentagem", clubBadge: "Selo", ctaBand: "Fundo do botão",
+    cta: "Botão", offerLegal: "Texto legal",
+  };
+  for (const brand of brands) {
+    const base = window.previewSiteFormat(value, brand, value.id);
+    for (const [model, title] of Object.entries(models)) {
+      const preset = window.siteOfferPreset(base, model);
+      const check = (label, { x, y, width, height }) => {
+        if (x >= 0 && y >= 0 && x + width <= preset.width + 0.001 && y + height <= preset.height + 0.001)
+          return;
+        const issue = brandProfile(brand).label + " · " + label;
+        if (!warnings.has(issue)) warnings.set(issue, new Set());
+        warnings.get(issue).add(title);
+      };
+      for (const [role, label] of Object.entries(labels)) {
+        if (role === "price" && model !== "price") continue;
+        if (role === "offerHeadline" && model !== "takePay") continue;
+        if (role === "offerDiscount" && model !== "percentage") continue;
+        check(label, preset.layout[role]);
+      }
+      for (const count of [1, 2, 3]) {
+        const boxes = productBoxes(value.id, count, preset.productImages);
+        boxes.forEach(([x, y, width, height], index) =>
+          check(`Imagem ${index + 1} de ${count}`, { x, y, width, height }));
+      }
+    }
+  }
+  return Array.from(warnings, ([issue, models]) =>
+    issue + " · " + (models.size === 3 ? "Todas as ofertas" : [...models].join(", ")));
 }
 
 const layoutSamples = {
@@ -132,8 +184,8 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
   function open() {
     if ($(".le-dialog")) return;
     let brand = S.brand;
-    const formats = bannerPresets(brand).formats;
     const brands = Object.keys(window.OFFER_BRANDS);
+    const formats = Object.assign({}, ...brands.map(id => bannerPresets(id).formats), bannerPresets(brand).formats);
     const brandOptions = brands.map(id => [id, brandProfile(id).label]);
     let sourceId = (S.view === "editor" && current()?.format) || S.format;
     if (!formats[sourceId]) sourceId = Object.keys(formats)[0];
@@ -149,6 +201,8 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
           ${options(Object.values(formats).map(f => [f.id, f.name]), sourceId)}
         </select>
         <button class="btn small" data-tool="new">${ico("plus")}Novo formato</button>
+        <button class="btn small" data-tool="import">${ico("folder-open")}Importar preset</button>
+        <input hidden type="file" id="le-file" accept=".json,.js" aria-label="Importar preset">
         <div class="le-actions">
           ${tool("undo", "undo-2", "Desfazer")}${tool("redo", "redo-2", "Refazer")}
           <button class="btn primary small" data-tool="save">${ico("code-xml")}Gerar código</button>
@@ -192,12 +246,19 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
       </div>
       <div id="le-error" role="alert" hidden></div>
       <dialog class="le-code" aria-label="Código do formato">
-        <header><strong>Preset pronto</strong>${tool("back", "x", "Voltar à edição")}</header>
-        <p></p><textarea readonly spellcheck="false" aria-label="Código JavaScript"></textarea>
+        <header><strong>${ico("code-xml")}Preset pronto</strong>${tool("back", "x", "Voltar à edição")}</header>
+        <p></p>
+        <details id="le-warnings" hidden><summary></summary><ul></ul></details>
+        <textarea readonly spellcheck="false" aria-label="Código JavaScript"></textarea>
         <footer>
           <button class="btn small" data-tool="copy">${ico("copy")}<span>Copiar código</span></button>
-          <button class="btn primary small" data-tool="download">${ico("download")}Baixar .js</button>
+          <button class="btn small" data-tool="download">${ico("download")}Baixar .js</button>
+          <button class="btn primary small" data-tool="json">${ico("file-json")}Salvar editável .json</button>
         </footer>
+        <div class="le-trial">
+          <small>A cópia de teste aparece na seleção e na conversão até recarregar a página.</small>
+          <button class="btn small" data-tool="test">${ico("play")}Testar no Studio</button>
+        </div>
       </dialog>`;
 
     document.body.append(dialog);
@@ -214,6 +275,7 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
     let draft, value, preset, preview, elements, selected, creating, saved;
     let zoom = 1, scale = 1, frame = 0, drawing = false, pending = false;
     let drag = null;
+    let importVersion = 0;
     const undo = [], redo = [];
     const field = key => find(`[data-field="${key}"]`);
     const count = () => Number(field("count").value);
@@ -222,9 +284,10 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
     const edit = (section, changes) => draft.update(value, section, changes, scope());
     const active = () => elements.find(node => node.id === selected);
 
-    function message(text = "") {
+    function message(text = "", info = false) {
       const el = find("#le-error");
       el.hidden = !text;
+      el.dataset.info = String(info);
       el.textContent = text;
     }
 
@@ -232,15 +295,23 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
       return saved === JSON.stringify(value) || confirm("Descartar as alterações deste layout?");
     }
 
-    function start(id, create) {
+    function start(id, create, imported) {
+      const original = imported || window.siteTestDefinition(id);
+      if (original) {
+        const info = window.inspectSiteFormat(original);
+        create = !info.existing;
+        id = create ? original.extends || DEFAULT_SITE_FORMAT : original.id;
+        if (!info.brands.includes(brand)) brand = info.brands[0];
+      }
       sourceId = id;
+      find("#le-source").value = id;
       creating = create;
       find('[data-tool="new"]').innerHTML = create
         ? ico("arrow-left") + "Editar original" : ico("plus") + "Novo formato";
-      if (!formats[id].brands.includes(brand)) brand = S.brand;
+      if (!original && !formats[id].brands.includes(brand)) brand = formats[id].brands[0];
       draft = layoutDraft(id, brand, create);
-      value = draft.definition;
-      if (create) {
+      value = original ?? draft.definition;
+      if (create && !original) {
         let n = 1;
         while (window.siteFormatDefinition("novo-formato-" + n)) n++;
         value.id = "novo-formato-" + n;
@@ -253,6 +324,10 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
       message();
       refresh();
       if (create) field("identity.name").select();
+      importVersion++;
+      if (original) message(create
+        ? "Preset carregado como novo formato."
+        : `Você está editando uma cópia do formato “${id}”.`, true);
     }
 
     function historyButtons() {
@@ -305,7 +380,7 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
         </div>
         ${creating ? select("availability", "Disponível em",
           [["both", "Ambas as bandeiras"], ...brandOptions], available.length > 1 ? "both" : available[0]) : ""}
-        <small>${creating ? `Base em ${h(formats[sourceId].name)}. ` : "Nome compartilhado. "}Medidas e cores de ${h(brandProfile(brand).label)}.</small>`;
+        <small>${creating && value.extends ? `Base em ${h(formats[sourceId].name)}. ` : "Nome compartilhado. "}Medidas e cores de ${h(brandProfile(brand).label)}.</small>`;
     }
 
     function renderTheme() {
@@ -538,9 +613,22 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
       }
       if (input.type === "number" || input.type === "text") applyInput(input);
     });
-    dialog.addEventListener("change", event => {
+    dialog.addEventListener("change", async event => {
       const input = event.target;
-      if (input.id === "le-source") {
+      if (input.id === "le-file") {
+        const file = input.files[0];
+        input.value = "";
+        if (!file) return;
+        const request = ++importVersion;
+        try {
+          const text = await file.text();
+          if (!dialog.open || request !== importVersion) return;
+          const imported = readLayoutFile(text);
+          if (canDiscard()) start(sourceId, false, imported);
+        } catch (error) {
+          if (dialog.open && request === importVersion) message(error.message);
+        }
+      } else if (input.id === "le-source") {
         if (canDiscard()) start(input.value, false);
         else input.value = sourceId;
       } else if (!["number", "text"].includes(input.type)) applyInput(input);
@@ -596,8 +684,8 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
       }
     });
 
-    function close() {
-      if (!canDiscard()) return;
+    function close(testing = false) {
+      if (!testing && !canDiscard()) return;
       observer.disconnect();
       cancelAnimationFrame(frame);
       dialog.close();
@@ -608,12 +696,34 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
     function showCode() {
       const invalid = find("input:invalid");
       if (invalid) return invalid.reportValidity();
-      find(".le-code textarea").value = draft.code(value);
+      try {
+        const warnings = reviewLayout(value);
+        const details = find("#le-warnings");
+        details.hidden = !warnings.length;
+        details.open = false;
+        find("#le-warnings summary").textContent = "Conferir elementos que passam da borda (" + warnings.length + ")";
+        find("#le-warnings ul").innerHTML = warnings.map(warning => `<li>${h(warning)}</li>`).join("");
+        find(".le-code textarea").value = draft.code(value);
+      } catch (error) {
+        message(error.message);
+        return;
+      }
       find(".le-code p").textContent = creating
         ? "Cole este bloco no final de public/presets.js, após o marcador de novos formatos."
         : `Substitua o bloco window.registerSiteFormat de “${sourceId}” em public/presets.js.`;
       find('[data-tool="copy"] span').textContent = "Copiar código";
       output.showModal();
+    }
+
+    function testFormat() {
+      const id = window.activateSiteTest(value);
+      const info = window.inspectSiteFormat(value);
+      const name = bannerPresets(info.brands[0]).formats[id].name;
+      output.close();
+      close(true);
+      if (S.view === "formats") render();
+      const where = info.brands.includes(S.brand) ? "nos formatos" : "em " + brandProfile(info.brands[0]).label;
+      toast(`“${name}” disponível ${where} até recarregar a página.`);
     }
 
     async function copy() {
@@ -641,7 +751,13 @@ function layoutPreview(preset, model, count, showClub, showLegal, brand = S.bran
         case "undo": travel(undo, redo); break;
         case "redo": travel(redo, undo); break;
         case "close": close(); break;
+        case "import": find("#le-file").click(); break;
         case "save": showCode(); break;
+        case "test": testFormat(); break;
+        case "json":
+          download(new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }), value.id + ".json");
+          saved = JSON.stringify(value);
+          break;
         case "back": output.close(); break;
         case "copy": copy(); break;
         case "download":

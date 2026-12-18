@@ -162,12 +162,12 @@ body:has(.le-dialog[open]) { overflow: hidden; }
 #le-targets [data-edge=se] { bottom: -6px; right: -6px; cursor: nwse-resize; }
 #le-targets [data-edge=sw] { bottom: -6px; left: -6px; cursor: nesw-resize; }
 #le-error { color: #952b24; background: #fff2ec; padding: 10px 18px; }
-.le-code { width: min(620px, 94vw); padding: 20px; }
+.le-code { width: min(680px, 94vw); max-height: 92dvh; overflow: auto; padding: 20px; }
 .le-code header { justify-content: space-between; }
 .le-code p { color: var(--green-dark); line-height: 1.5; }
 .le-code textarea {
   width: 100%;
-  height: 44dvh;
+  height: 35dvh;
   border: 0;
   background: #10243d;
   color: #eef4ff;
@@ -177,7 +177,7 @@ body:has(.le-dialog[open]) { overflow: hidden; }
   white-space: pre;
   font: 12px/1.55 monospace;
 }
-.le-code footer { justify-content: flex-end; margin-top: 14px; }
+.le-code footer { flex-wrap: wrap; justify-content: flex-end; margin-top: 14px; }
 @media (max-width: 940px) {
   .le-dialog { border-radius: 0; width: 100vw; height: 100dvh; }
   .le-dialog .le-head { padding: 9px; }
@@ -248,4 +248,32 @@ body:has(.le-dialog[open]) { overflow: hidden; }
 @media (max-width: 540px) {
   .le-count { grid-template-columns: minmax(0,1fr); }
   #le-brand label { font-size: 0; gap: 0; }
+}
+
+#le-error[data-info=true] { background: var(--tint); color: var(--accent); }
+.le-code [data-tool="copy"] { margin-right: auto; }
+.le-trial {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.le-trial small { max-width: 355px; line-height: 1.5; color: var(--green-dark); }
+.le-trial button { background: var(--tint); color: var(--accent); }
+#le-warnings {
+  border-radius: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  background: #fff5e3;
+  color: #774812;
+  font-size: 12px;
+}
+#le-warnings summary { font-weight: 650; cursor: pointer; }
+#le-warnings ul { max-height: 115px; overflow: auto; padding-left: 18px; line-height: 1.65; }
+@media (max-width: 540px) {
+  .le-trial { flex-wrap: wrap; gap: 8px; }
+  .le-code footer .btn, .le-trial button { flex: 1; justify-content: center; }
 }

@@ -1322,7 +1322,7 @@ function editorView() {
         </div>
         ${responsiveVersionControls(b)}
         <span class="format-label">
-          ${ico("rectangle-horizontal")}${boardFormat(b).name} · ${boardFormat(b).width} × ${boardFormat(b).height} px
+          ${ico("rectangle-horizontal")}${h(boardFormat(b).name)} · ${boardFormat(b).width} × ${boardFormat(b).height} px
         </span>
       </div>
 
@@ -4261,6 +4261,13 @@ function writeSiteProject(zip, files) {
     };
   });
   const project = projects.length === 1 ? projects[0] : { version: 2, workspace: "site", projects };
+  const formats = new Set(projects.flatMap(part => part.boards.map(board => board.format)));
+  const tests = [];
+  for (const id of formats) {
+    const definition = window.siteTestDefinition(id);
+    if (definition) tests.push({ id, definition });
+  }
+  if (tests.length) project.testFormats = tests;
   zip.file("Site (Editável).json", serializeSiteProject(project));
 }
 
@@ -4760,6 +4767,23 @@ async function openSavedProject(file) {
     const projects = project?.workspace === "site" && project.version === 2 ? project.projects : [project];
     if (!Array.isArray(projects) || !projects.length || new Set(projects.map(p => p?.brand)).size !== projects.length)
       throw new Error('O arquivo de projeto é inválido ou incompatível.');
+    const tests = new Map();
+    if (project.testFormats !== undefined) {
+      if (!Array.isArray(project.testFormats)) throw Error("Lista de formatos de teste inválida.");
+      for (const { id, definition } of project.testFormats) {
+        if (!validId(id) || !id.startsWith("teste-") || tests.has(id))
+          throw Error("Identificador de teste inválido ou repetido.");
+        const { brands } = window.inspectSiteFormat(definition);
+        tests.set(id, { definition, brands });
+      }
+    }
+    const usedTests = new Set();
+    function validFormat(board) {
+      const test = tests.get(board.format);
+      if (!test) return Object.hasOwn(bannerPresets(board.brand).formats, board.format);
+      usedTests.add(board.format);
+      return test.brands.includes(board.brand) && !board.responsiveVersions;
+    }
     for (const project of projects) {
       if (
         project?.version !== 1 ||
@@ -4771,7 +4795,7 @@ async function openSavedProject(file) {
           board &&
           validId(board.id) &&
           board.brand === project.brand &&
-          Object.hasOwn(bannerPresets(project.brand).formats, board.format) &&
+          validFormat(board) &&
           board.product &&
           validId(board.product.id) &&
           typeof board.product.name === 'string' &&
@@ -4792,7 +4816,18 @@ async function openSavedProject(file) {
       }
     }
 
-    const restore = () => openSiteScope(projects, true);
+    const restore = () => {
+      const aliases = new Map();
+      for (const id of usedTests) {
+        aliases.set(id, window.activateSiteTest(tests.get(id).definition));
+      }
+      for (const part of projects) {
+        for (const board of part.boards) {
+          if (aliases.has(board.format)) board.format = aliases.get(board.format);
+        }
+      }
+      openSiteScope(projects, true);
+    };
     if (projects.some(p => (p.brand === S.brand ? S.boards : brandSessions.get(p.brand)?.boards)?.length)) {
       openConfirm(
         'Abrir projeto salvo?',
