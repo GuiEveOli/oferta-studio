@@ -213,3 +213,39 @@ body:has(.le-dialog[open]) { overflow: hidden; }
   inset: 4px 7px;
   border-block: 1px solid white;
 }
+
+#le-brand label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#le-brand select { width: auto; font-weight: 700; color: var(--accent); }
+.le-dialog .le-variants { background: var(--tint); gap: 9px; }
+.le-dialog .le-variants select { background: white; }
+.le-count {
+  display: grid;
+  grid-template-columns: 60px minmax(0,1fr);
+  gap: 14px;
+  align-items: end;
+}
+.le-count label:last-child { grid-template-columns: 1fr auto; align-items: center; }
+.le-count output { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+.le-dialog .le-count input[type=range] {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent);
+  padding: 0;
+  background: none;
+}
+.le-dialog .le-toolbar { gap: 8px 14px; }
+.le-dialog .le-toolbar select { max-width: 155px; }
+@media (max-width: 940px) {
+  #le-brand .le-brand { display: inline-block; }
+  .le-count { gap: 8px; }
+}
+@media (max-width: 540px) {
+  .le-count { grid-template-columns: minmax(0,1fr); }
+  #le-brand label { font-size: 0; gap: 0; }
+}

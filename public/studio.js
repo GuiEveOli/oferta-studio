@@ -475,7 +475,7 @@ function updateSelectionBar() {
   $("#selection-bar").innerHTML =
     `<div><strong>${n} ${n === 1 ? "produto selecionado" : "produtos selecionados"}</strong><small>${n ? "Um criativo para cada oferta." : "Marque os produtos que você quer diagramar."}</small></div><div style="display:flex;gap:10px">${n ? '<button class="btn ghost small" style="color:var(--ui-bacaad)" data-action="clear-selection">Limpar</button>' : ""}<button class="btn primary" data-action="open-formats" ${!n ? "disabled" : ""}>Escolher formato ${n || ""} ${n === 1 ? "criativo" : "criativos"}${ico("arrow-right")}</button></div>`;
 }
-function defaultTheme(format = DEFAULT_SITE_FORMAT, preset = bannerPresets().formats[format]) {
+function defaultTheme(format = DEFAULT_SITE_FORMAT, preset = bannerPresets().formats[format], brandId = S.brand) {
   const theme = {
     stylePreset: "encarte",
     backgroundMode: "template",
@@ -493,7 +493,7 @@ function defaultTheme(format = DEFAULT_SITE_FORMAT, preset = bannerPresets().for
     ctaTextColor: "#ffffff",
     textColor: "#ffffff",
   };
-  const creative = brandProfile().creative;
+  const creative = brandProfile(brandId).creative;
   if (creative) {
     const { priceShape, fontFamily, ...colors } = creative;
     Object.assign(theme, colors);
@@ -620,7 +620,18 @@ function switchOfferModel(offer, model) {
   offer.showLegal = saved?.showLegal ?? (model === "takePay");
   offer.offerLegal = saved?.offerLegal ?? OFFER_LEGAL;
 }
-function defaultNodes(p, offer = initialOffer(p), format = DEFAULT_SITE_FORMAT, preset, imageCount = 2) {
+function sitePreset(format, brand = S.brand) {
+  const presets = bannerPresets(brand);
+  return {
+    ...presets.formats[format],
+    layout: presets.layouts[format],
+    productImages: presets.productImages[format],
+  };
+}
+
+function defaultNodes(p, offer = initialOffer(p), format = DEFAULT_SITE_FORMAT,
+  preset = sitePreset(format), imageCount = 2, brandId = S.brand) {
+  preset = window.siteOfferPreset(preset, offer.model);
   const nodes = baseNodes({ ...p, price: offer.price });
   if (offer.model === "takePay") {
     const i = nodes.findIndex((n) => n.role === "price");
@@ -691,7 +702,7 @@ function defaultNodes(p, offer = initialOffer(p), format = DEFAULT_SITE_FORMAT, 
       n.fontStyle = "normal";
       n.letterSpacing = 0;
     }
-  const brand = brandProfile();
+  const brand = brandProfile(brandId);
   if (brand.creative) {
     for (const n of nodes) {
       if (n.role === "priceBand") {
@@ -706,10 +717,10 @@ function defaultNodes(p, offer = initialOffer(p), format = DEFAULT_SITE_FORMAT, 
       if (n.role === "name") n.shadowColor = "#700018";
     }
   }
-  const theme = defaultTheme(format, preset);
+  const theme = defaultTheme(format, preset, brandId);
   for (const node of nodes) applyNodeColor(node, theme);
-  const adapted = adaptFormatNodes(nodes, format, preset);
-  const boxes = productBoxes(format, imageCount, preset?.productImages);
+  const adapted = adaptFormatNodes(nodes, preset);
+  const boxes = productBoxes(format, imageCount, preset.productImages);
   return adapted.flatMap(node => {
     if (node.role !== "productImage") return node;
     return boxes.map(([x, y, width, height], index) => ({
@@ -719,29 +730,45 @@ function defaultNodes(p, offer = initialOffer(p), format = DEFAULT_SITE_FORMAT, 
   });
 }
 function productBoxes(format = DEFAULT_SITE_FORMAT, count, config = bannerPresets().productImages[format]) {
-  if (config.byCount)
-    return config.byCount[count].map((b) => [b.x, b.y, b.width, b.height]);
-  const { x, y, width: w, height: h } = config.area,
-    step = config.overlapStep ?? 0.7,
-    stagger = config.stagger ?? 0,
-    slot = w / (1 + (count - 1) * step);
-  return Array.from({ length: count }, (_, i) => [
-    x + i * slot * step,
-    y + (i % 2 ? 0 : h * stagger),
-    slot,
-    h - (i % 2 ? 0 : h * stagger),
-  ]);
+  const images = config.byCount?.[count]?.map(box => ({ ...box }));
+  const boxes = images ?? automaticImageBoxes(config, count);
+  const scale = config.scaleByCount?.[count] ?? 100;
+  if (scale !== 100) scaleProductNodes(boxes, scale / 100);
+  return boxes.map(({ x, y, width, height }) => [x, y, width, height]);
 }
-function adaptFormatNodes(nodes, format, preset) {
-  const presets = preset ? null : bannerPresets();
-  const layout = preset ? preset.layout : presets.layouts[format];
-  const options = preset || presets.formats[format];
+
+function automaticImageBoxes(config, count) {
+  const { x, y, width, height } = config.area;
+  const step = config.overlapStep ?? 0.7;
+  const stagger = config.stagger ?? 0;
+  const slot = width / (1 + (count - 1) * step);
+  return Array.from({ length: count }, (_, i) => {
+    const offset = i % 2 ? 0 : height * stagger;
+    return { x: x + i * slot * step, y: y + offset, width: slot, height: height - offset };
+  });
+}
+
+function boardImageConfig(board, format = board.format || DEFAULT_SITE_FORMAT) {
+  const preset = sitePreset(format, board.brand || S.brand);
+  return window.siteOfferPreset(preset, board.offer?.model).productImages;
+}
+
+function calibratedImages(config, count) {
+  return !!(config.byCount?.[count] || config.scaleByCount?.[count]);
+}
+
+function boardBoxes(board, count, format = board.format || DEFAULT_SITE_FORMAT) {
+  return productBoxes(format, count, boardImageConfig(board, format));
+}
+
+function adaptFormatNodes(nodes, preset) {
+  const { layout } = preset;
   for (const n of nodes) {
     Object.assign(n, layout[n.role]);
     if (n.role === "priceBand" || n.role === "ctaBand")
       n.cornerRadius ??= n.height / 2;
   }
-  if (!options.ctaOnTop) return nodes;
+  if (!preset.ctaOnTop) return nodes;
   const isButton = n => n.role === "ctaBand" || n.role === "cta";
   return [...nodes.filter(n => !isButton(n)), ...nodes.filter(isButton)];
 }
@@ -752,8 +779,40 @@ const mechanicRoles = new Set([
   "clubBadge",
   "offerLegal",
 ]);
+// Troca apenas os valores que ainda seguem o preset. Uma edição manual tem prioridade.
+function applyOfferLayout(board, target = board, format = board.format) {
+  const preset = sitePreset(format, board.brand);
+  if (!preset.byOffer) return;
+  const model = ensureOffer(board).model;
+  const previous = target.nodes.some(n => n.role === "offerDiscount") ? "percentage"
+    : target.nodes.some(n => n.role === "offerHeadline") ? "takePay" : "price";
+  if (previous === model) return;
+  const images = target.nodes.filter(n => n.role === "productImage");
+  const count = images.length || 1;
+  const defaults = kind => defaultNodes(board.product, {
+    ...board.offer, model: kind, showClub: true, showLegal: true,
+  }, format, preset, count, board.brand);
+  const before = defaults(previous);
+  const after = defaults(model);
+  const fields = ["x", "y", "width", "height", "fontSize", "fontWeight",
+    "align", "lineHeight", "letterSpacing", "roundedCorners", "cornerRadius"];
+  const candidates = [...target.nodes, ...Object.values(target.offerDrafts ?? {})];
+  for (const node of candidates) {
+    const index = node.role === "productImage" ? images.indexOf(node) : 0;
+    const old = before.filter(n => n.role === node.role)[index];
+    const fresh = after.filter(n => n.role === node.role)[index];
+    if (!old || !fresh) continue;
+    for (const key of fields) {
+      if (old[key] === fresh[key] || node[key] !== old[key]) continue;
+      if (fresh[key] === undefined) delete node[key];
+      else node[key] = fresh[key];
+    }
+  }
+}
+
 function syncOfferNodes(b) {
   const offer = ensureOffer(b);
+  applyOfferLayout(b);
   b.offerDrafts ??= {};
   for (const n of b.nodes)
     if (mechanicRoles.has(n.role)) b.offerDrafts[n.role] = { ...n };
@@ -979,6 +1038,8 @@ function synchronizeResponsiveBoard(b) {
   }
   for (const [format, version] of Object.entries(b.responsiveVersions)) {
     if (format === b.format) continue;
+    applyOfferLayout(b, version, format);
+    const previousCount = version.nodes.filter(node => node.role === "productImage").length;
     // Keep dormant offer positions so toggling the club seal or mechanic restores them.
     version.offerDrafts ??= {};
     for (const node of version.nodes) {
@@ -1011,7 +1072,7 @@ function synchronizeResponsiveBoard(b) {
         if (!target) continue;
         target = { ...target, id: uid() };
         if (role === "productImage") {
-          const box = productBoxes(format, sourceNodes.length)[index];
+          const box = boardBoxes(b, sourceNodes.length, format)[index];
           if (box) [target.x, target.y, target.width, target.height] = box;
         }
         copyContent(target, source);
@@ -1021,6 +1082,17 @@ function synchronizeResponsiveBoard(b) {
           const ctaIndex = version.nodes.findIndex((node) => node.role === "ctaBand");
           version.nodes.splice(ctaIndex < 0 ? version.nodes.length : ctaIndex, 0, target);
         } else version.nodes.push(target);
+      }
+    }
+    const images = version.nodes.filter(node => node.role === "productImage");
+    if (images.length && previousCount !== images.length && version.imageLayout === "original") {
+      const config = boardImageConfig(b, format);
+      if (calibratedImages(config, images.length) || calibratedImages(config, previousCount)) {
+        const boxes = productBoxes(format, images.length, config);
+        images.forEach((node, index) => {
+          [node.x, node.y, node.width, node.height] = boxes[index];
+        });
+        scaleProductNodes(images, (version.imageScale ?? 100) / 100);
       }
     }
   }
@@ -1718,7 +1790,7 @@ function setProductLayout(layout, record = true) {
   if (images.length < 2 || images.length > 3) return;
   if (record) snapshot(b);
   spacingRequests.set(b, (spacingRequests.get(b) || 0) + 1);
-  const [x, y, w, h] = productBoxes(b.format || DEFAULT_SITE_FORMAT, 1)[0],
+  const [x, y, w, h] = boardBoxes(b, 1)[0],
     padding = Math.min(
       bannerPresets().imageComposition.padding,
       w * bannerPresets().imageComposition.paddingRatio,
@@ -3300,7 +3372,7 @@ async function convertSiteBoards(destination) {
           const result = images.map((node) => ({ ...node }));
 
           if (useLayout) {
-            const [x, y, width, height] = productBoxes(format, 1)[0];
+            const [x, y, width, height] = boardBoxes(b, 1, format)[0];
             const { padding, paddingRatio } = presets.imageComposition;
             const inset = Math.min(padding, width * paddingRatio, height * paddingRatio);
 
@@ -3312,7 +3384,7 @@ async function convertSiteBoards(destination) {
               node.height = sh * (height - 2 * inset);
             });
           } else {
-            const boxes = productBoxes(format, result.length);
+            const boxes = boardBoxes(b, result.length, format);
             result.forEach((node, index) => {
               [node.x, node.y, node.width, node.height] = boxes[index];
             });
@@ -3329,7 +3401,9 @@ async function convertSiteBoards(destination) {
         }
 
         let sourceImages = presetImages(b.format || DEFAULT_SITE_FORMAT);
-        const targetImages = presetImages(destination);
+        const targetConfig = boardImageConfig(b, destination);
+        const exact = calibratedImages(targetConfig, images.length);
+        const targetImages = presetImages(destination, useLayout || !exact || gap !== 20);
 
         // Pranchetas recém-criadas podem ter o valor de espaçamento salvo
         // antes de o espaçamento ser aplicado à posição das imagens.
@@ -3345,8 +3419,8 @@ async function convertSiteBoards(destination) {
           }
         }
 
-        const [, , sourceWidth, sourceHeight] = productBoxes(b.format || DEFAULT_SITE_FORMAT, 1)[0];
-        const [, , targetWidth, targetHeight] = productBoxes(destination, 1)[0];
+        const [, , sourceWidth, sourceHeight] = boardBoxes(b, 1)[0];
+        const [, , targetWidth, targetHeight] = boardBoxes(b, 1, destination)[0];
 
         images.forEach((node, index) => {
           const source = sourceImages[index];
@@ -3543,7 +3617,8 @@ function setImageCount(count) {
     return;
   }
   b.imageScale = 100;
-  const boxes = productBoxes(b.format || DEFAULT_SITE_FORMAT, count);
+  const config = boardImageConfig(b);
+  const boxes = productBoxes(b.format, count, config);
   images.forEach((n, i) => {
     [n.x, n.y, n.width, n.height] = boxes[i];
     n.label = "Imagem " + (i + 1);
@@ -3555,7 +3630,8 @@ function setImageCount(count) {
   b.preview = null;
   drawStage();
   renderProperties();
-  if (count > 1) setImageSpacing(spacing, false);
+  if (count > 1 && (spacing !== 20 || !calibratedImages(config, count)))
+    setImageSpacing(spacing, false);
 }
 
 function addNode(type) {
@@ -3767,6 +3843,7 @@ function replaceProduct(p) {
     );
   b.product = { ...p };
   b.offer = initialOffer(p);
+  applyOfferLayout(b);
   b.offerDrafts = {};
   b.nodes = b.nodes.filter((n) => !roles.has(n.role));
   const name = b.nodes.find((n) => n.role === "name");
