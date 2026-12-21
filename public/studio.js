@@ -425,13 +425,13 @@ function offerLabel(p, offer) {
     : money(p.price);
 }
 function offerTypeLabel(p) {
-  return p.offerKind === "takePay"
-    ? p.showClub === false
-      ? "Pague e Leve"
-      : "MercaPromo Pague e Leve"
-    : p.offerKind === "club"
-      ? "Club Koch"
-      : "Normal";
+  if (p.offerKind === "takePay") {
+    if (p.showClub === false) return "Pague e Leve";
+    return OfferData.kind(p.offerType) === "takePay"
+      ? p.offerType
+      : "Pague e Leve Clube K";
+  }
+  return p.offerKind === "club" ? "Club Koch" : "Normal";
 }
 function filteredProducts() {
   return (S.report?.products || []).filter(
@@ -590,8 +590,8 @@ function initialOffer(p) {
         ? p.showClub
         : ["club", "takePay"].includes(p.offerKind),
     price: p.price ?? p.retailPrice ?? 0,
-    takeQty: p.takeQty || 2,
-    payQty: p.payQty || 1,
+    takeQty: p.takeQty ?? 2,
+    payQty: p.payQty ?? 1,
     percentage: p.percentage ?? 40,
     upTo: false,
   };

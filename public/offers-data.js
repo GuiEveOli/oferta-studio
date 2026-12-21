@@ -30,14 +30,32 @@
     const n = parsePrice(v);
     return n !== null && Number.isInteger(n) && n > 0 ? n : null;
   };
-  const kind = (v) =>
-    ({
-      normal: "normal",
-      "club koch": "club",
-      "mercapromo pague e leve": "takePay",
-      "leve e pague": "takePay",
-      "pague e leve": "takePay",
-    })[normalize(v)] || 'normal';
+  // A coluna H pode conter espaços especiais e caracteres invisíveis do Excel.
+  const offerKey = (value) => normalize(value).replace(/[\s\p{Cf}]/gu, "");
+  const normal = { kind: "normal", showClub: false };
+  const club = { kind: "club", showClub: true };
+  const takePay = { kind: "takePay", showClub: false };
+  const takePayClub = { kind: "takePay", showClub: true };
+  const offerRules = new Map([
+    [offerKey("Normal"), normal],
+    [offerKey("Club Koch"), club],
+    [offerKey("Clube K (De > Por)"), club],
+    [offerKey("MercaPromo Pague e Leve"), takePayClub],
+    [offerKey("Pague e Leve Clube K"), takePayClub],
+    [offerKey("Leve e Pague"), takePay],
+    [offerKey("Pague e Leve"), takePay],
+  ]);
+  const ruleFor = (value) => offerRules.get(offerKey(value)) ?? normal;
+  const kind = (value) => ruleFor(value).kind;
+
+  function offerQuantities(type, pay, take) {
+    const missing = (v) => !clean(v) || clean(v) === "?" || parsePrice(v) === 0;
+    if (kind(type) === "takePay" && (missing(pay) || missing(take))) {
+      // O par 0/0 indica que as quantidades serão preenchidas no editor.
+      return { payQty: 0, takeQty: 0 };
+    }
+    return { payQty: quantity(pay), takeQty: quantity(take) };
+  }
   const isHeader = (v) =>
     /^(sku|seqproduto|cod_produto|codigo do produto)$/i.test(clean(v));
   const validSku = (v) => !!sku(v) && !isHeader(v);
@@ -153,8 +171,7 @@
         loyaltyPriceRaw: clean(r[13]),
         retailPrice: parsePrice(r[10]),
         loyaltyPrice: parsePrice(r[13]),
-        payQty: quantity(r[19]),
-        takeQty: quantity(r[20]),
+        ...offerQuantities(r[7], r[19], r[20]),
         cluster: clean(r[25]) || "Sem capa / cluster",
         sourceRow: start + index + 1,
       }))
@@ -195,7 +212,7 @@
       issues = [];
     let duplicates = 0;
     for (const offer of prices.offers) {
-      const baseKind = kind(offer.offerType);
+      const { kind: baseKind, showClub } = ruleFor(offer.offerType);
       const pendingPrice =
         baseKind !== 'takePay' &&
         clean(
@@ -208,8 +225,6 @@
       const p = lookup.get(offer.sku);
       let reason = "";
       if (!validSku(offer.sku)) reason = "SKU vazio ou inválido";
-      else if (!k)
-        reason = "Tipo de oferta sem regra: " + (offer.offerType || "vazio");
       else if (ambiguous.has(offer.sku))
         reason = "SKU com informações conflitantes no catálogo";
       else if (!p) reason = "SKU não encontrado na planilha de informações";
@@ -219,6 +234,7 @@
         reason = "Preço fidelidade inválido ou ausente (N)";
       else if (
         k === "takePay" &&
+        !(offer.payQty === 0 && offer.takeQty === 0) &&
         (!offer.payQty || !offer.takeQty || offer.takeQty <= offer.payQty)
       )
         reason =
@@ -233,12 +249,6 @@
         });
         continue;
       }
-      const showClub =
-        baseKind === 'club' ||
-        (
-          baseKind === 'takePay' &&
-          normalize(offer.offerType) === 'mercapromo pague e leve'
-        );
       const price =
         k === 'takePay' || k === 'percentage'
           ? null
