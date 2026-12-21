@@ -104,8 +104,14 @@ const imageSrc = (url) =>
       ? url
       : "/api/image?url=" + encodeURIComponent(url));
 function thumb(url, cls = "product-thumb") {
-  return `<img class="${cls}" src="${h(imageSrc(url))}" loading="lazy" alt="" onerror="this.onerror=null;this.src='/assets/image-missing.svg'">`;
+  return `<img class="${cls}" src="${h(imageSrc(url))}" loading="lazy" alt="" data-image-fallback>`;
 }
+document.addEventListener("error", ({ target }) => {
+  if (target?.tagName !== "IMG" || !target.hasAttribute("data-image-fallback")) return;
+  target.removeAttribute("data-image-fallback");
+  target.src = "/assets/image-missing.svg";
+}, true);
+
 function brandProfile(id = S.brand) {
   return window.OFFER_BRANDS[id] || window.OFFER_BRANDS.superkoch;
 }
@@ -196,7 +202,7 @@ function animateBrandSwitch() {
   );
 }
 function logo() {
-  return `<div class="logo"><img src="${brandProfile().icon}" alt=""><span>oferta<span style="font-weight:450">studio</span><span style="color:var(--brand-primary)">.</span></span></div>`;
+  return `<div class="logo"><img src="${brandProfile().icon}" alt=""><span>oferta<span class="logo-word">studio</span><span class="logo-dot">.</span></span></div>`;
 }
 function layoutEditorButton() {
   return `<button class="icon-btn" type="button" data-layout-open hidden
@@ -461,7 +467,7 @@ function updateProducts() {
         .join("")
     : `<div class="empty">${ico("search")}<br>Nenhum produto encontrado.<br>Tente outro nome ou SKU.</div>`;
   $("#pagination").innerHTML =
-    `<span>${all.length ? (S.page - 1) * S.pageSize + 1 + "–" + Math.min(S.page * S.pageSize, all.length) : "0"} de ${all.length} ofertas</span><div style="display:flex;align-items:center;gap:8px"><button class="icon-btn" data-action="page-prev" ${S.page <= 1 ? "disabled" : ""} aria-label="Página anterior">${ico("chevron-left")}</button><span>${S.page} / ${pages}</span><button class="icon-btn" data-action="page-next" ${S.page >= pages ? "disabled" : ""} aria-label="Próxima página">${ico("chevron-right")}</button></div>`;
+    `<span>${all.length ? (S.page - 1) * S.pageSize + 1 + "–" + Math.min(S.page * S.pageSize, all.length) : "0"} de ${all.length} ofertas</span><div class="pagination-actions"><button class="icon-btn" data-action="page-prev" ${S.page <= 1 ? "disabled" : ""} aria-label="Página anterior">${ico("chevron-left")}</button><span>${S.page} / ${pages}</span><button class="icon-btn" data-action="page-next" ${S.page >= pages ? "disabled" : ""} aria-label="Próxima página">${ico("chevron-right")}</button></div>`;
   $("#select-page").checked =
     rows.length > 0 && rows.every((p) => S.selected.has(p.id));
   $("#select-page").indeterminate =
@@ -473,7 +479,7 @@ function updateProducts() {
 function updateSelectionBar() {
   const n = S.selected.size;
   $("#selection-bar").innerHTML =
-    `<div><strong>${n} ${n === 1 ? "produto selecionado" : "produtos selecionados"}</strong><small>${n ? "Um criativo para cada oferta." : "Marque os produtos que você quer diagramar."}</small></div><div style="display:flex;gap:10px">${n ? '<button class="btn ghost small" style="color:var(--ui-bacaad)" data-action="clear-selection">Limpar</button>' : ""}<button class="btn primary" data-action="open-formats" ${!n ? "disabled" : ""}>Escolher formato ${n || ""} ${n === 1 ? "criativo" : "criativos"}${ico("arrow-right")}</button></div>`;
+    `<div><strong>${n} ${n === 1 ? "produto selecionado" : "produtos selecionados"}</strong><small>${n ? "Um criativo para cada oferta." : "Marque os produtos que você quer diagramar."}</small></div><div class="selection-actions">${n ? '<button class="btn ghost small clear-selection" data-action="clear-selection">Limpar</button>' : ""}<button class="btn primary" data-action="open-formats" ${!n ? "disabled" : ""}>Escolher formato ${n || ""} ${n === 1 ? "criativo" : "criativos"}${ico("arrow-right")}</button></div>`;
 }
 function defaultTheme(format = DEFAULT_SITE_FORMAT, preset = bannerPresets().formats[format], brandId = S.brand) {
   const theme = {
@@ -865,31 +871,30 @@ function clusterPriceBox(b) {
   if (!offers.length) return "";
 
   return `
-    <details style="margin-top: 8px; font-size: 11px;">
-      <summary style="cursor: pointer; padding: 4px 0; font-weight: 600;">
+    <details class="cluster-prices">
+      <summary class="cluster-prices-title">
         Preços por capa (${offers.length})
       </summary>
 
-      <div style="display: grid; gap: 3px; margin-top: 4px;">
+      <div class="cluster-prices-list">
         ${offers.map((p) => {
           const isCurrentCluster = p.cluster === b.product.cluster;
 
           return `
             <button
               type="button"
-              class="btn small"
+              class="btn small cluster-price-option"
               data-action="use-cluster-price"
               data-id="${h(p.id)}"
-              style="display: flex; justify-content: space-between; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; min-height: 0; font-size: 11px; line-height: 1.25; white-space: normal; text-align: left;"
             >
               <span>
                 ${h(p.cluster)}${isCurrentCluster ? " (Atual)" : ""}
               </span>
 
-              <span style="display: grid; gap: 2px; text-align: right; white-space: nowrap;">
+              <span class="cluster-price-value">
                 <strong>${h(money(p.price))}</strong>
                 ${p.offerKind === "club"
-                  ? '<span style="font-size: 9px;">Clube K</span>'
+                  ? '<span class="cluster-price-club">Clube K</span>'
                   : ""}
               </span>
             </button>`;
@@ -911,7 +916,7 @@ function offerProperties(b) {
     )
     .join("")}</select></label>
     <label class="toggle-row">Mostrar selo Clube K<input type="checkbox" data-mechanic="showClub" ${o.showClub ? "checked" : ""}></label>
-    ${o.model === "takePay" ? `<div class="field-row" style="margin-top:12px">${field("Quantidade Leve", o.takeQty, 'data-mechanic="takeQty" type="number" min="2" step="1"')}${field("Quantidade Pague", o.payQty, 'data-mechanic="payQty" type="number" min="1" step="1"')}</div>` : o.model === "percentage" ? `${field("Desconto (%)", o.percentage, 'data-mechanic="percentage" type="number" min="0" max="100" step="1"')}<label class="toggle-row">Mostrar “com até”<input type="checkbox" data-mechanic="upTo" aria-label="Mostrar com até" ${o.upTo ? "checked" : ""}></label>` : field("Preço (R$)", o.price, 'data-role="price" inputmode="decimal"') + clusterPriceBox(b)}
+    ${o.model === "takePay" ? `<div class="field-row property-gap">${field("Quantidade Leve", o.takeQty, 'data-mechanic="takeQty" type="number" min="2" step="1"')}${field("Quantidade Pague", o.payQty, 'data-mechanic="payQty" type="number" min="1" step="1"')}</div>` : o.model === "percentage" ? `${field("Desconto (%)", o.percentage, 'data-mechanic="percentage" type="number" min="0" max="100" step="1"')}<label class="toggle-row">Mostrar “com até”<input type="checkbox" data-mechanic="upTo" aria-label="Mostrar com até" ${o.upTo ? "checked" : ""}></label>` : field("Preço (R$)", o.price, 'data-role="price" inputmode="decimal"') + clusterPriceBox(b)}
     <label class="toggle-row">Mostrar texto legal<input type="checkbox" data-mechanic="showLegal" ${o.showLegal ? "checked" : ""}></label>
     ${o.showLegal ? `<label class="field"><span>Texto legal</span><textarea data-role="offerLegal" aria-label="Texto legal">${h(o.offerLegal)}</textarea></label>` : ""}
     <p class="hint">${o.model === "percentage" ? "Informe o desconto desejado. O selo pode ser ativado em qualquer modelo." : o.model === "takePay" ? "A faixa mostra as quantidades, sem preço monetário." : "Alterar o selo não altera o valor do preço."}</p></section>`;
@@ -1259,7 +1264,7 @@ function editorView() {
       <span class="status-dot"></span>Alterações mantidas nesta sessão
     </span>
     <span class="spacer"></span>
-    <div class="undo-area" style="display:flex;gap:3px">
+    <div class="undo-area">
       <button class="icon-btn" id="undo-btn" data-action="undo" title="Desfazer (Ctrl+Z)">
         ${ico("undo-2")}
       </button>
@@ -1282,12 +1287,11 @@ function editorView() {
         Criativos<span class="counter">${S.boards.length}</span>
       </div>
       ${S.siteProject ? '<div id="site-scope"></div>' : ""}
-      <div style="padding: 10px 12px 0;">
+      <div class="bulk-prices-action">
         <button
           type="button"
-          class="btn small"
+          class="btn small full-width"
           data-action="bulk-cluster-prices"
-          style="width: 100%;"
         >
           ${ico("tags")}Trocar preços por capa
         </button>
@@ -1393,21 +1397,16 @@ function renderBoardList() {
           .includes(norm(S.boardQuery))
     )
     .map(({ b, i }) => `
-      <div style="position: relative;">
+      <div class="board-entry">
         <button
           type="button"
           class="board-card ${i === S.active ? "active" : ""}"
           data-action="switch-board"
           data-index="${i}"
           aria-label="Editar ${h(b.product.name)}"
-          style="width: 100%; padding-right: 42px;"
         >
           <img
             class="board-mini"
-            style="
-              aspect-ratio: ${boardFormat(b).width}/${boardFormat(b).height};
-              height: auto;
-            "
             id="mini-${b.id}"
             src="${b.preview || "/assets/blank-preset.svg"}"
             alt=""
@@ -1421,7 +1420,7 @@ function renderBoardList() {
               ${h(b.product.cluster)} · ${h(boardFormat(b).name)}
             </small>
 
-            <small id="board-price-${b.id}" style="font-size: 10px;">
+            <small id="board-price-${b.id}" class="board-price">
               ${h(offerLabel(b.product, b.offer))}
             </small>
           </span>
@@ -1433,18 +1432,11 @@ function renderBoardList() {
 
         <button
           type="button"
-          class="icon-btn"
+          class="icon-btn board-remove"
           data-action="remove-board"
           data-id="${h(b.id)}"
           title="Remover criativo"
           aria-label="Remover ${h(b.product.name)}"
-          style="
-            position: absolute;
-            right: 6px;
-            top: 8px;
-            color: #dc2626;
-            z-index: 1;
-          "
         >
           ${ico("trash-2")}
         </button>
@@ -1452,6 +1444,11 @@ function renderBoardList() {
     `)
     .join("");
 
+  for (const mini of $$("#boards-list .board-mini")) {
+    const index = Number(mini.closest(".board-card").dataset.index);
+    const { width, height } = boardFormat(S.boards[index]);
+    mini.style.aspectRatio = `${width} / ${height}`;
+  }
   icons();
   restoreScroll();
 }
@@ -1501,8 +1498,8 @@ function renderProperties() {
           <button class="icon-btn" data-action="toggle-visible" data-id="${n.id}" title="${n.hidden ? "Mostrar" : "Ocultar"}">${ico(n.hidden ? "eye-off" : "eye")}</button>
         </div>`;
       }).join("")}</div>
-      <div class="layer-item" style="color:var(--ui-9baa8c)">${ico("lock")}<span>Fundo da prancheta</span></div>
-      </section><div class="property-section"><button class="btn small" data-action="tab-design" style="width:100%">${ico("sliders-horizontal")}Propriedades da seleção</button></div>`;
+      <div class="layer-item layer-background">${ico("lock")}<span>Fundo da prancheta</span></div>
+      </section><div class="property-section"><button class="btn small full-width" data-action="tab-design">${ico("sliders-horizontal")}Propriedades da seleção</button></div>`;
     bindLayerDrag(el.querySelector(".layer-list"));
     el.scrollTop = scroll;
     icons();
@@ -1513,7 +1510,7 @@ function renderProperties() {
     icons();
     return;
   }
-  el.innerHTML = `<section class="property-section"><h3>Produto ${ico("package")}</h3><div style="font-size:10px;line-height:1.6;color:var(--ui-798d67);margin-bottom:11px">${h(b.product.name)}<span style="display:block;color:var(--ui-a1ae96);font-size:9px">SKU ${h(b.product.sku)} · ${h(b.product.cluster)}</span></div><button class="btn small" data-action="replace-product" style="width:100%">${ico("replace")}Trocar produto</button></section>${offerProperties(b)}${selection.length > 1 ? selectionControls() : n ? nodeProperties(n) : `<section class="property-section"><h3>Texto da oferta ${ico("type")}</h3><label class="field"><span>Nome do produto</span><textarea data-role="name" aria-label="Nome do produto">${h(b.nodes.find((n) => n.role === "name")?.text || "")}</textarea></label>${field("Texto do botão", b.nodes.find((n) => n.role === "cta")?.text || "", 'data-role="cta"')}</section>`}<section class="property-section"><h3>Estilo do preset ${ico("palette")}</h3>${backgroundProperties(b)}<div class="color-row" style="margin-top:10px">${colorField("Faixa de preço", b.theme.priceColor, 'data-theme="priceColor"')}${colorField("Botão", b.theme.ctaColor, 'data-theme="ctaColor"')}</div>${b.theme.priceTextColor ? colorField("Texto do preço", b.theme.priceTextColor, 'data-theme="priceTextColor"') : ""}${colorField("Cor dos textos", b.theme.textColor, 'data-theme="textColor"')}${colorField("Texto do botão", b.theme.ctaTextColor || b.theme.textColor, 'data-theme="ctaTextColor"')}<button class="btn small" style="width:100%;margin-top:5px" data-action="apply-theme">${ico("copy-check")}Aplicar estilo a todos</button></section><section class="property-section"><h3>Imagens do produto ${ico("images")}</h3>${imageSection(b)}<p class="hint">Cada imagem pode ser movida, redimensionada e substituída individualmente.</p></section><section class="property-section"><button class="btn ghost small" style="width:100%" data-action="reset-layout">${ico("rotate-ccw")}Restaurar layout deste criativo</button></section>`;
+  el.innerHTML = `<section class="property-section"><h3>Produto ${ico("package")}</h3><div class="product-summary">${h(b.product.name)}<span class="product-details">SKU ${h(b.product.sku)} · ${h(b.product.cluster)}</span></div><button class="btn small full-width" data-action="replace-product">${ico("replace")}Trocar produto</button></section>${offerProperties(b)}${selection.length > 1 ? selectionControls() : n ? nodeProperties(n) : `<section class="property-section"><h3>Texto da oferta ${ico("type")}</h3><label class="field"><span>Nome do produto</span><textarea data-role="name" aria-label="Nome do produto">${h(b.nodes.find((n) => n.role === "name")?.text || "")}</textarea></label>${field("Texto do botão", b.nodes.find((n) => n.role === "cta")?.text || "", 'data-role="cta"')}</section>`}<section class="property-section"><h3>Estilo do preset ${ico("palette")}</h3>${backgroundProperties(b)}<div class="color-row theme-colors">${colorField("Faixa de preço", b.theme.priceColor, 'data-theme="priceColor"')}${colorField("Botão", b.theme.ctaColor, 'data-theme="ctaColor"')}</div>${b.theme.priceTextColor ? colorField("Texto do preço", b.theme.priceTextColor, 'data-theme="priceTextColor"') : ""}${colorField("Cor dos textos", b.theme.textColor, 'data-theme="textColor"')}${colorField("Texto do botão", b.theme.ctaTextColor || b.theme.textColor, 'data-theme="ctaTextColor"')}<button class="btn small apply-theme" data-action="apply-theme">${ico("copy-check")}Aplicar estilo a todos</button></section><section class="property-section"><h3>Imagens do produto ${ico("images")}</h3>${imageSection(b)}<p class="hint">Cada imagem pode ser movida, redimensionada e substituída individualmente.</p></section><section class="property-section"><button class="btn ghost small full-width" data-action="reset-layout">${ico("rotate-ccw")}Restaurar layout deste criativo</button></section>`;
   decorateDesignSections(el);
   icons();
 }
@@ -1574,9 +1571,9 @@ function backgroundProperties(b) {
       </option>
     </select>
   </label>
-` : ""}<button class="btn small" data-action="background-image" style="width:100%;margin-top:12px">${ico("image-plus")}${t.backgroundImage ? "Trocar imagem de fundo" : "Adicionar imagem de fundo"}</button>${
+` : ""}<button class="btn small property-action" data-action="background-image">${ico("image-plus")}${t.backgroundImage ? "Trocar imagem de fundo" : "Adicionar imagem de fundo"}</button>${
     t.backgroundImage
-      ? `<label class="field" style="margin-top:12px"><span>Ajuste da imagem de fundo</span><select data-background="fit" aria-label="Ajuste da imagem de fundo">${[
+      ? `<label class="field property-gap"><span>Ajuste da imagem de fundo</span><select data-background="fit" aria-label="Ajuste da imagem de fundo">${[
           ["cover", "Preencher (recorta as bordas)"],
           ["contain", "Mostrar inteira"],
           ["stretch", "Esticar"],
@@ -1587,9 +1584,9 @@ function backgroundProperties(b) {
           )
           .join(
             "",
-          )}</select></label><button class="btn ghost small" data-action="remove-background" style="width:100%">${ico("x")}Remover imagem de fundo</button>`
+          )}</select></label><button class="btn ghost small full-width" data-action="remove-background">${ico("x")}Remover imagem de fundo</button>`
       : ""
-  }<button class="btn small" data-action="apply-background-all" style="width:100%;margin-top:10px">${ico("copy-check")}Aplicar fundo a todos</button><p class="hint">O fundo ocupa a prancheta inteira. Aplicar a todos mantém os textos e as cores dos outros elementos.</p>`;
+  }<button class="btn small apply-background" data-action="apply-background-all">${ico("copy-check")}Aplicar fundo a todos</button><p class="hint">O fundo ocupa a prancheta inteira. Aplicar a todos mantém os textos e as cores dos outros elementos.</p>`;
 }
 function updateBackground(key, value) {
   const b = current();
@@ -1890,7 +1887,7 @@ function creativeFilename(b, format = S.exportFormat) {
 function nodeProperties(n) {
   return `<section class="property-section"><h3>${h(n.label)} <button class="icon-btn" data-action="deselect" title="Fechar seleção">${ico("x")}</button></h3>${
     n.type === "text"
-      ? `<label class="field"><span>Texto</span><textarea data-node="text" aria-label="Texto">${h(n.text)}</textarea></label>${field("Tamanho", n.fontSize, 'type="number" min="8" max="400" data-node="fontSize"')}<div class="segmented" style="margin-bottom:12px">${[
+      ? `<label class="field"><span>Texto</span><textarea data-node="text" aria-label="Texto">${h(n.text)}</textarea></label>${field("Tamanho", n.fontSize, 'type="number" min="8" max="400" data-node="fontSize"')}<div class="segmented offer-options">${[
           ["left", "align-left"],
           ["center", "align-center"],
           ["right", "align-right"],
@@ -1901,7 +1898,7 @@ function nodeProperties(n) {
           )
           .join("")}</div>`
       : ""
-  }${n.type === "price" ? `${field("Preço (R$)", n.value, 'data-node="value" inputmode="decimal"')}${field("Tamanho", n.fontSize, 'type="number" min="30" max="400" data-node="fontSize"')}` : ""}${n.type === "discount" ? field("Tamanho", n.fontSize, 'type="number" min="30" max="400" data-node="fontSize"') : ""}${["text", "price", "discount"].includes(n.type) ? typographyControls(n) : ""}${n.type === "image" ? `<button class="btn small" data-action="replace-image" data-id="${n.id}" style="width:100%;margin-bottom:12px">${ico("replace")}Substituir imagem</button><button class="btn small" data-action="flip-image" style="width:100%;margin-bottom:12px">${ico("flip-horizontal-2")}Espelhar horizontalmente</button>` : colorField("Cor", n.fill || "#ffffff", 'data-node="fill"')}<div class="field-row">${field("X", Math.round(n.x), 'type="number" data-node="x"')}${field("Y", Math.round(n.y), 'type="number" data-node="y"')}</div><div class="field-row">${field("Largura", Math.round(n.width), 'type="number" min="5" max="5000" data-node="width"')}${field("Altura", Math.round(n.height), 'type="number" min="5" max="5000" data-node="height"')}</div><div class="field-row">${field("Rotação (°)", Math.round(n.rotation || 0), 'type="number" data-node="rotation"')}${field("Opacidade (%)", Math.round((n.opacity ?? 1) * 100), 'type="number" min="0" max="100" data-node="opacity"')}</div>${n.type === "rect" ? field("Arredondamento", n.cornerRadius || 0, 'type="number" min="0" data-node="cornerRadius"') : ""}<h3 style="margin-top:17px">Alinhar à prancheta</h3><div class="align-buttons">${[
+  }${n.type === "price" ? `${field("Preço (R$)", n.value, 'data-node="value" inputmode="decimal"')}${field("Tamanho", n.fontSize, 'type="number" min="30" max="400" data-node="fontSize"')}` : ""}${n.type === "discount" ? field("Tamanho", n.fontSize, 'type="number" min="30" max="400" data-node="fontSize"') : ""}${["text", "price", "discount"].includes(n.type) ? typographyControls(n) : ""}${n.type === "image" ? `<button class="btn small image-action" data-action="replace-image" data-id="${n.id}">${ico("replace")}Substituir imagem</button><button class="btn small image-action" data-action="flip-image">${ico("flip-horizontal-2")}Espelhar horizontalmente</button>` : colorField("Cor", n.fill || "#ffffff", 'data-node="fill"')}<div class="field-row">${field("X", Math.round(n.x), 'type="number" data-node="x"')}${field("Y", Math.round(n.y), 'type="number" data-node="y"')}</div><div class="field-row">${field("Largura", Math.round(n.width), 'type="number" min="5" max="5000" data-node="width"')}${field("Altura", Math.round(n.height), 'type="number" min="5" max="5000" data-node="height"')}</div><div class="field-row">${field("Rotação (°)", Math.round(n.rotation || 0), 'type="number" data-node="rotation"')}${field("Opacidade (%)", Math.round((n.opacity ?? 1) * 100), 'type="number" min="0" max="100" data-node="opacity"')}</div>${n.type === "rect" ? field("Arredondamento", n.cornerRadius || 0, 'type="number" min="0" data-node="cornerRadius"') : ""}<h3 class="alignment-title">Alinhar à prancheta</h3><div class="align-buttons">${[
     ["left", "align-start-vertical", "Esquerda"],
     ["center", "align-center-vertical", "Centro horizontal"],
     ["right", "align-end-vertical", "Direita"],
@@ -1915,7 +1912,7 @@ function nodeProperties(n) {
     )
     .join(
       "",
-    )}</div><div class="tools-grid" style="margin-top:12px"><button class="tool-card" data-action="bring-front">${ico("bring-to-front")}Para frente</button><button class="tool-card" data-action="send-back">${ico("send-to-back")}Para trás</button><button class="tool-card" data-action="duplicate-node">${ico("copy")}Duplicar</button><button class="tool-card" data-action="delete-node" style="color:#a76d62">${ico("trash-2")}Excluir</button></div></section>`;
+    )}</div><div class="tools-grid property-gap"><button class="tool-card" data-action="bring-front">${ico("bring-to-front")}Para frente</button><button class="tool-card" data-action="send-back">${ico("send-to-back")}Para trás</button><button class="tool-card" data-action="duplicate-node">${ico("copy")}Duplicar</button><button class="tool-card delete-node" data-action="delete-node">${ico("trash-2")}Excluir</button></div></section>`;
 }
 function updateUndoButtons() {
   if (!$("#undo-btn")) return;
@@ -2960,7 +2957,7 @@ function selectionControls() {
     )
     .join(
       "",
-    )}</div><h3 style="margin-top:17px">Distribuir espaçamento</h3><div class="tools-grid"><button class="tool-card" data-action="distribute-selection" data-axis="x" ${count < 3 ? "disabled" : ""} title="Distribuir horizontalmente">${ico("align-horizontal-space-around")}Horizontal</button><button class="tool-card" data-action="distribute-selection" data-axis="y" ${count < 3 ? "disabled" : ""} title="Distribuir verticalmente">${ico("align-vertical-space-around")}Vertical</button></div><p class="hint">Distribuição iguala os espaços entre três ou mais elementos e mantém os extremos.</p><div class="tools-grid" style="margin-top:12px"><button class="tool-card" data-action="selection-front">${ico("bring-to-front")}Para frente</button><button class="tool-card" data-action="selection-back">${ico("send-to-back")}Para trás</button><button class="tool-card" data-action="selection-duplicate">${ico("copy")}Duplicar</button><button class="tool-card" data-action="delete-node">${ico("trash-2")}Excluir</button></div><button class="btn small" data-action="deselect" style="width:100%;margin-top:12px">Limpar seleção</button></section>`;
+    )}</div><h3 class="alignment-title">Distribuir espaçamento</h3><div class="tools-grid"><button class="tool-card" data-action="distribute-selection" data-axis="x" ${count < 3 ? "disabled" : ""} title="Distribuir horizontalmente">${ico("align-horizontal-space-around")}Horizontal</button><button class="tool-card" data-action="distribute-selection" data-axis="y" ${count < 3 ? "disabled" : ""} title="Distribuir verticalmente">${ico("align-vertical-space-around")}Vertical</button></div><p class="hint">Distribuição iguala os espaços entre três ou mais elementos e mantém os extremos.</p><div class="tools-grid property-gap"><button class="tool-card" data-action="selection-front">${ico("bring-to-front")}Para frente</button><button class="tool-card" data-action="selection-back">${ico("send-to-back")}Para trás</button><button class="tool-card" data-action="selection-duplicate">${ico("copy")}Duplicar</button><button class="tool-card" data-action="delete-node">${ico("trash-2")}Excluir</button></div><button class="btn small property-action" data-action="deselect">Limpar seleção</button></section>`;
 }
 // Bounds in artboard coordinates, including rotated elements.
 function nodeBounds(n) {
@@ -3266,7 +3263,7 @@ function updatePreview(b = current()) {
 async function generatePreview(b) {
   if (b.preview) return b.preview;
   const container = document.createElement("div");
-  container.style.cssText = "position:fixed;left:-10000px;top:0";
+  container.className = "offscreen-canvas";
   document.body.append(container);
   let r;
   try {
@@ -4171,7 +4168,7 @@ function renderExport() {
   openModal(
     `<header class="modal-header">
         <div>
-            <div class="eyebrow" style="margin-bottom: 8px">PRONTOS PARA SAIR DO ESTÚDIO</div>
+            <div class="eyebrow export-eyebrow">PRONTOS PARA SAIR DO ESTÚDIO</div>
             <h2 id="modal-title">Exporte suas ofertas.</h2>
             <p>Escolha os criativos e o formato. Cada imagem sai nas dimensões originais do formato escolhido.</p>
         </div>
@@ -4199,7 +4196,7 @@ function renderExport() {
 
 ${S.exportFormat !== "png" ? `
   <label class="tiny muted" for="export-quality">Qualidade</label>
-  <select class="select" id="export-quality" style="min-width:80px">
+  <select class="select" id="export-quality">
     ${[
       [1, "100%"],
       [0.95, "95%"],
@@ -4381,8 +4378,7 @@ function previewQueueItem(key) {
   const image = document.createElement("img");
   image.src = queuePreviewUrl;
   image.alt = `Prévia de ${item.path.split("/").pop()}`;
-  image.style.cssText =
-    "display:block;max-width:100%;max-height:360px;object-fit:contain;margin:12px auto";
+  image.className = "queue-preview-image";
 
   preview.replaceChildren(image);
 }
@@ -4746,7 +4742,7 @@ async function doExport(destination = "queue") {
     await document.fonts.ready;
     for (const b of siteExportBoards(jobs)) {
       const container = document.createElement("div");
-      container.style.cssText = "position:fixed;left:-10000px;top:0";
+      container.className = "offscreen-canvas";
       document.body.append(container);
       let r;
       try {
@@ -4784,7 +4780,9 @@ async function doExport(destination = "queue") {
         }
         done++;
         $("#export-progress").innerHTML =
-          `<div class="export-progress"><div style="width:${((done + errors.length) / total) * 100}%"></div></div><p class="hint">${done + errors.length} de ${total} processados</p>`;
+          `<div class="export-progress"><div></div></div><p class="hint">${done + errors.length} de ${total} processados</p>`;
+        const bar = $("#export-progress .export-progress div");
+        if (bar) bar.style.width = `${((done + errors.length) / total) * 100}%`;
       } catch (e) {
         errors.push(b.product.name + ": " + e.message);
       } finally {
@@ -5175,23 +5173,14 @@ function openBulkClusterPrices() {
     return `
       <button
         type="button"
-        class="btn"
+        class="btn cluster-option"
         data-action="bulk-cluster-confirm"
         data-cluster="${h(cluster)}"
         ${available ? "" : "disabled"}
-        style="
-          width: 100%;
-          display: flex;
-          justify-content: space-between;
-          gap: 12px;
-          text-align: left;
-          white-space: normal;
-          padding: 12px;
-        "
       >
         <span>${h(cluster || "Sem capa / cluster")}</span>
 
-        <strong style="white-space: nowrap;">
+        <strong class="cluster-count">
           ${available} de ${matches.length}
         </strong>
       </button>
@@ -5221,7 +5210,7 @@ function openBulkClusterPrices() {
         em cada capa.
       </p>
 
-      <div style="display: grid; gap: 8px; margin-top: 16px;">
+      <div class="cluster-list">
         ${options || '<p>Nenhuma capa com preço disponível.</p>'}
       </div>
     </div>
@@ -5266,15 +5255,14 @@ function openBulkClusterConfirmation(cluster) {
           : ""}
       </div>
 
-      <p class="hint" style="margin-top: 14px;">
+      <p class="hint cluster-hint">
         O preço e o selo Clube K serão atualizados.
         Os nomes, imagens e ajustes da diagramação serão mantidos.
         As ofertas atualizadas passarão a usar o modelo Preço.
       </p>
 
       <label
-        class="toggle-row"
-        style="margin-top: 18px; gap: 12px;"
+        class="toggle-row cluster-remove"
       >
         <span>
           Excluir os criativos sem preço nessa capa (${missing})
@@ -5292,12 +5280,7 @@ function openBulkClusterConfirmation(cluster) {
         com os valores e as capas atuais.
       </p>
 
-      <div style="
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-        margin-top: 22px;
-      ">
+      <div class="cluster-actions">
         <button
           type="button"
           class="btn"
