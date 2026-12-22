@@ -2217,9 +2217,6 @@ svg.lucide {
     width: 13px;
     height: 13px;
   }
-  .editor-top .undo-area {
-    display: none;
-  }
   .editor-body {
     display: flex;
     flex-wrap: wrap;
@@ -3328,4 +3325,185 @@ svg.lucide {
 
   object-fit: contain;
   object-position: center;
+}
+
+/* Controles do editor e dos diálogos */
+.logo .logo-word {
+  font-weight: 450;
+}
+.logo .logo-dot {
+  color: var(--brand-primary);
+}
+.pagination-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.selection-actions {
+  display: flex;
+  gap: 10px;
+}
+.btn.clear-selection {
+  color: var(--ui-bacaad);
+}
+.cluster-prices {
+  margin-top: 8px;
+  font-size: 11px;
+}
+.cluster-prices-title {
+  cursor: pointer;
+  padding: 4px 0;
+  font-weight: 600;
+}
+.cluster-prices-list {
+  display: grid;
+  gap: 3px;
+  margin-top: 4px;
+}
+.btn.cluster-price-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  min-height: 0;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: left;
+}
+.cluster-price-value {
+  display: grid;
+  gap: 2px;
+  text-align: right;
+  white-space: nowrap;
+}
+.cluster-price-club {
+  font-size: 9px;
+}
+.field.property-gap,
+.tools-grid.property-gap,
+.field-row.property-gap {
+  margin-top: 12px;
+}
+.undo-area {
+  display: flex;
+  gap: 3px;
+}
+.bulk-prices-action {
+  padding: 10px 12px 0;
+}
+.full-width {
+  width: 100%;
+}
+.board-entry {
+  position: relative;
+}
+.board-entry .board-card {
+  width: 100%;
+  padding-right: 42px;
+}
+.board-card-text .board-price {
+  font-size: 10px;
+}
+.board-entry .board-remove {
+  position: absolute;
+  right: 6px;
+  top: 8px;
+  color: #dc2626;
+  z-index: 1;
+}
+.layer-item.layer-background {
+  color: var(--ui-9baa8c);
+}
+.product-summary {
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--ui-798d67);
+  margin-bottom: 11px;
+}
+.product-details {
+  display: block;
+  color: var(--ui-a1ae96);
+  font-size: 9px;
+}
+.color-row.theme-colors {
+  margin-top: 10px;
+}
+.apply-theme {
+  width: 100%;
+  margin-top: 5px;
+}
+.property-action {
+  width: 100%;
+  margin-top: 12px;
+}
+.btn.apply-background {
+  width: 100%;
+  margin-top: 10px;
+}
+.segmented.offer-options {
+  margin-bottom: 12px;
+}
+.image-action {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.property-section .alignment-title {
+  margin-top: 17px;
+}
+.tool-card.delete-node {
+  color: #a76d62;
+}
+.eyebrow.export-eyebrow {
+  margin-bottom: 8px;
+}
+#export-quality {
+  min-width: 80px;
+}
+.btn.cluster-option {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  white-space: normal;
+  padding: 12px;
+}
+.cluster-count {
+  white-space: nowrap;
+}
+.cluster-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.hint.cluster-hint {
+  margin-top: 14px;
+}
+.toggle-row.cluster-remove {
+  margin-top: 18px;
+  gap: 12px;
+}
+.cluster-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 22px;
+}
+.board-card .board-mini {
+  height: auto;
+}
+.offscreen-canvas {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+}
+.queue-preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  margin: 12px auto;
 }
