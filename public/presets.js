@@ -108,6 +108,14 @@ window.OFERTA_PRESETS = {
         panel: { x: 832, y: 18, width: 319, height: 582 },
       },
     },
+   'pack-3': {
+      feed: {
+        panel: {y: 91},
+      },
+      stories: {
+        panel: { x: 28, y: 610},
+      },
+    },
   },
   // Único ponto de resolução dos padrões: geral → conjunto → formato.
   getFormat(formatId, packId) {
